@@ -1,0 +1,6 @@
+# Not needed in the deployment; keep the uploaded surface minimal.
+README.md
+scripts/
+tests/
+.gitignore
+node_modules/
