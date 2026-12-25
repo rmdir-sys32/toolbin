@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "@vercel/functions": "latest"
+  },
+  "description": "Toolbin \u2014 public saved-posts explorer (static site + Vercel Routing Middleware security headers)",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "x-bookmarks-explorer",
+  "private": true,
+  "scripts": {
+    "sync-data": "python3 scripts/sync-data.py",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

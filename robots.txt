@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://tool-bin.vercel.app/sitemap.xml

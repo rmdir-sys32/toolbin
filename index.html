@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#c9a7eb">
+<title>Toolbin — Saved X &amp; Instagram Posts, Categorized</title>
+<meta name="description" content="Toolbin is a searchable, categorized bin of saved X bookmarks and Instagram posts: AI agents, coding tools, startups, design, jobs and more, with summaries, tags and static previews.">
+<link rel="canonical" href="https://tool-bin.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Toolbin">
+<meta property="og:title" content="Toolbin — Saved X &amp; Instagram Posts, Categorized">
+<meta property="og:description" content="Every tool, reel and bookmark worth keeping, tossed in one bin. Searchable and categorized saved posts from X and Instagram.">
+<meta property="og:url" content="https://tool-bin.vercel.app/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Toolbin — Saved X &amp; Instagram Posts, Categorized">
+<meta name="twitter:description" content="Every tool, reel and bookmark worth keeping, tossed in one bin. Searchable and categorized saved posts from X and Instagram.">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Toolbin","url":"https://tool-bin.vercel.app/","description":"Searchable, categorized explorer for saved X bookmarks and Instagram posts with summaries, tags and static previews.","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg class="scribbles" aria-hidden="true" focusable="false" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMin slice">
+  <path d="M-40 140 C 220 40, 420 230, 700 120 S 1120 60, 1260 160" />
+  <path d="M-60 620 C 200 520, 330 760, 620 650 S 1050 540, 1260 680" />
+  <path d="M120 900 C 90 700, 300 640, 300 470 S 160 250, 260 120" />
+  <path d="M1020 -40 C 980 180, 1180 260, 1120 470 S 940 700, 1010 920" />
+</svg>
+<div class="torn torn-orange" aria-hidden="true"></div>
+<div class="torn torn-green" aria-hidden="true"></div>
+
+<header class="folder">
+  <span class="corner corner-tl" aria-hidden="true"></span>
+  <span class="corner corner-tr" aria-hidden="true"></span>
+  <span class="corner corner-bl" aria-hidden="true"></span>
+  <span class="corner corner-br" aria-hidden="true"></span>
+  <span class="tape tape-header" aria-hidden="true"></span>
+  <p class="label">Saved posts · X + Instagram</p>
+  <h1>Tool<span class="highlight">bin</span></h1>
+  <p class="tagline">Every tool, reel and bookmark worth keeping, tossed in one bin.</p>
+  <p class="sub" id="status">Loading…</p>
+</header>
+
+<main>
+  <section class="toolbar" aria-label="Search and filters">
+    <input type="search" id="search" placeholder="Search text, author, summary, tags, platform…" autocomplete="off">
+    <select id="categoryFilter" aria-label="Filter by category">
+      <option value="">All categories</option>
+    </select>
+    <select id="platformFilter" aria-label="Filter by platform">
+      <option value="">All platforms</option>
+      <option value="x">X</option>
+      <option value="instagram">Instagram</option>
+    </select>
+    <select id="actionFilter" aria-label="Filter by action">
+      <option value="">All actions</option>
+      <option>Read</option>
+      <option>Try</option>
+      <option>Apply</option>
+      <option>Share</option>
+      <option>Archive</option>
+    </select>
+    <select id="sort" aria-label="Sort">
+      <option value="newest">Newest first</option>
+      <option value="oldest">Oldest first</option>
+      <option value="author">Author A–Z</option>
+      <option value="category">Category</option>
+    </select>
+    <button id="exportCsv" type="button">Export CSV</button>
+    <button id="exportJson" type="button">Export JSON</button>
+  </section>
+
+  <p class="empty" id="empty" hidden>No saved posts match. Try clearing the search or filters.</p>
+  <section class="grid" id="grid" aria-live="polite"></section>
+  <button id="loadMore" type="button" hidden>Show more</button>
+
+  <footer>
+    <p>X and Instagram saved posts live in this one dashboard. Cards show a
+    static cached preview and the saved text; clicking a preview opens the
+    original post on X or Instagram. Media is never downloaded, stored, or
+    embedded here.
+    Category/action edits are kept in this browser (localStorage) and included in exports.</p>
+  </footer>
+</main>
+
+<script src="app.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

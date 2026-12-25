@@ -1,0 +1,199 @@
+// Local verification for the PUBLIC Toolbin site (no login since 2026-12-24,
+// by the owner's explicit choice). Run: npm test
+
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const CATEGORIES = [
+  'AI Agents & Harnesses',
+  'Coding Tools & Dev Productivity',
+  'Startups, Building & Indie Hacking',
+  'Jobs, Careers & Internships',
+  'Tech News & Launches',
+  'Tutorials & Learning Resources',
+  'Design, UI & Product',
+  'Community, Events & Hackathons',
+  'Money, Business & Marketing',
+  'Memes, Culture & Other',
+];
+
+test('data snapshot: 80 records (63 X + 17 Instagram), fixed 10 categories', () => {
+  const records = JSON.parse(readFileSync(join(SITE, 'data', 'bookmarks.json'), 'utf8'));
+  assert.equal(records.length, 80);
+  assert.equal(records.filter((r) => r.platform === 'x').length, 63);
+  assert.equal(records.filter((r) => r.platform === 'instagram').length, 17);
+  const keys = new Set(records.map((r) => `${r.platform}:${r.id}`));
+  assert.equal(keys.size, 80, 'platform+id must be unique');
+  for (const record of records) {
+    assert.ok(CATEGORIES.includes(record.category), record.category);
+    assert.ok(record.summary, 'every record has a summary');
+    if (record.platform === 'instagram') {
+      const match = String(record.url).match(
+        /^https:\/\/(www\.)?instagram\.com\/(reel|p)\/([A-Za-z0-9_-]+)\/?$/,
+      );
+      assert.ok(match, record.url);
+      assert.equal(record.id, match[3], 'id matches Instagram shortcode');
+    } else {
+      assert.equal(record.platform, 'x');
+      assert.match(String(record.url), /^https:\/\/(www\.)?(x|twitter)\.com\//);
+    }
+  }
+});
+
+test('category/platform filters are dropdowns, chips are gone', () => {
+  const index = readFileSync(join(SITE, 'index.html'), 'utf8');
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  const styles = readFileSync(join(SITE, 'styles.css'), 'utf8');
+  assert.match(index, /<select id="categoryFilter"/);
+  assert.match(index, /<select id="platformFilter"/);
+  assert.match(index, /All platforms/);
+  assert.match(app, /All categories \(\$\{state\.records\.length\}\)/);
+  assert.match(app, /Instagram \(\$\{platformCounts\.instagram\}\)/);
+  for (const source of [index, app, styles]) {
+    assert.ok(!/chip/i.test(source), 'chip markup/CSS/JS must be removed');
+  }
+  // No embeds at all: previews/saved text link out to the original post.
+  assert.ok(!app.includes('/embed'), 'no platform embed URLs');
+  assert.match(app, /Open on \$\{platformLabel\(record\)\}/);
+  const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
+  assert.match(middleware, /frame-src 'none'/);
+});
+
+test('site is public: no login gate, no auth files, no logout UI', () => {
+  for (const gone of [
+    'login.html', 'login.js', 'auth.js', 'session.js',
+    'api/login.js', 'api/logout.js', 'api/auto-login.js',
+  ]) {
+    assert.ok(!existsSync(join(SITE, gone)), `${gone} must be removed`);
+  }
+  const index = readFileSync(join(SITE, 'index.html'), 'utf8');
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  assert.ok(!/logout/i.test(index + app), 'no logout UI');
+  assert.ok(!app.includes('/login'), 'app must not send visitors to a login page');
+  const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
+  assert.ok(!/SITE_PASSWORD|SITE_USERNAME|checkAuth|hasValidSession|WWW-Authenticate/.test(middleware),
+    'middleware must not check credentials');
+  assert.ok(!/401|503/.test(middleware), 'middleware must not deny public requests');
+  const vercel = readFileSync(join(SITE, 'vercel.json'), 'utf8');
+  assert.ok(!vercel.includes('login'), 'no login rewrites');
+});
+
+test('middleware applies headers to all routes and redirects legacy auth paths', () => {
+  const source = readFileSync(join(SITE, 'middleware.js'), 'utf8');
+  assert.ok(!/matcher\s*:/.test(source), 'middleware must not scope itself with a matcher');
+  assert.ok(!source.includes('noindex'), 'site is indexable by owner choice');
+  assert.match(source, /Content-Security-Policy/);
+  for (const path of ['/login', '/auto-login', '/api/login', '/api/logout']) {
+    assert.ok(source.includes(`'${path}'`), `legacy path ${path} redirects home`);
+  }
+  assert.match(source, /Location: '\/'/);
+});
+
+test('no bookmark data baked into page assets (data loads from data/bookmarks.json)', () => {
+  const records = JSON.parse(readFileSync(join(SITE, 'data', 'bookmarks.json'), 'utf8'));
+  const publicFiles = [
+    'index.html', 'app.js', 'styles.css', 'middleware.js',
+    'api/media.js', 'robots.txt', 'vercel.json', 'package.json',
+  ];
+  const bundle = publicFiles
+    .map((name) => readFileSync(join(SITE, name), 'utf8'))
+    .join('\n');
+  for (const record of records) {
+    for (const needle of [String(record.id), record.url, record.author_handle]) {
+      if (needle) {
+        assert.ok(!bundle.includes(needle), `baked ${needle} into page assets`);
+      }
+    }
+    const summarySlice = String(record.summary || '').slice(0, 40);
+    if (summarySlice.length >= 20) {
+      assert.ok(!bundle.includes(summarySlice), `baked summary: ${summarySlice}`);
+    }
+  }
+});
+
+test('live data: one Google Sheet CSV fetch, bundled JSON only as fallback', () => {
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  assert.match(app, /SHEET_ID = '107-eoJe5jIioPtIalrRFfoPqTxmcJnDJPBYwqvAyF_U'/);
+  assert.match(app, /gviz\/tq` \+\s*`\?tqx=out:csv&sheet=/);
+  assert.match(app, /cache: 'no-cache'/);
+  assert.match(app, /function parseCsv/);
+  assert.match(app, /sheetRowsToRecords\(parseCsv\(await response\.text\(\)\)\)/);
+  // Fallback snapshot fetch exists and comes after the sheet attempt.
+  assert.ok(app.indexOf('gviz/tq') < app.indexOf("fetch('data/bookmarks.json'"));
+  const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
+  assert.match(middleware, /connect-src[^"]*https:\/\/docs\.google\.com/);
+});
+
+test('robots.txt allows indexing, points to sitemap, contains no data', () => {
+  const robots = readFileSync(join(SITE, 'robots.txt'), 'utf8');
+  assert.match(robots, /Allow:\s*\//);
+  assert.match(robots, /Sitemap: https:\/\/tool-bin\.vercel\.app\/sitemap\.xml/);
+  const sitemap = readFileSync(join(SITE, 'sitemap.xml'), 'utf8');
+  assert.match(sitemap, /<loc>https:\/\/tool-bin\.vercel\.app\/<\/loc>/);
+  const index = readFileSync(join(SITE, 'index.html'), 'utf8');
+  assert.ok(!index.includes('noindex'));
+  assert.match(index, /rel="canonical" href="https:\/\/tool-bin\.vercel\.app\/"/);
+  assert.match(index, /property="og:title"/);
+  assert.match(index, /name="twitter:card"/);
+  assert.match(index, /application\/ld\+json/);
+  assert.match(index, /name="description"/);
+  assert.match(index, /_vercel\/insights\/script\.js/);
+  const vercel = readFileSync(join(SITE, 'vercel.json'), 'utf8');
+  assert.ok(!vercel.includes('noindex'));
+  const records = JSON.parse(readFileSync(join(SITE, 'data', 'bookmarks.json'), 'utf8'));
+  for (const record of records) {
+    assert.ok(!robots.includes(String(record.id)));
+  }
+});
+
+test('site tree has no stray data files outside data/', () => {
+  const walk = (dir, prefix = '') => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      const rel = prefix ? `${prefix}/${name}` : name;
+      if (statSync(path).isDirectory()) {
+        if (name !== 'node_modules') walk(path, rel);
+      } else if (name.endsWith('.json') && rel !== 'data/bookmarks.json' && rel !== 'data/previews.json') {
+        assert.ok(
+          ['package.json', 'vercel.json'].includes(rel),
+          `unexpected JSON file that could carry data: ${rel}`,
+        );
+      }
+    }
+  };
+  walk(SITE);
+});
+
+test('static cached previews: sheet preview_url first, click opens original, no embeds', () => {
+  const previews = JSON.parse(readFileSync(join(SITE, 'data', 'previews.json'), 'utf8'));
+  const records = JSON.parse(readFileSync(join(SITE, 'data', 'bookmarks.json'), 'utf8'));
+  const xIds = new Set(records.filter((r) => r.platform === 'x').map((r) => String(r.id)));
+  const entries = Object.entries(previews);
+  assert.ok(entries.length >= 30, `expected cached previews, got ${entries.length}`);
+  for (const [id, preview] of entries) {
+    assert.ok(xIds.has(id), `preview for unknown X id ${id}`);
+    assert.match(preview.thumbnail, /^https:\/\/pbs\.twimg\.com\//);
+    assert.ok(['photo', 'video', 'gif'].includes(preview.type), preview.type);
+  }
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  assert.match(app, /data\/previews\.json/);
+  assert.match(app, /record\.preview_url/);
+  assert.match(app, /preview_url: raw\.preview_url/);
+  assert.match(app, /el\('a', 'preview'\)/);
+  assert.match(app, /previewLink\.href = postUrl/);
+  assert.match(app, /previewLink\.target = '_blank'/);
+  assert.match(app, /Open on \$\{platformLabel\(record\)\}/);
+  assert.ok(!app.includes('IntersectionObserver'), 'nothing auto-loads');
+  assert.ok(!app.includes('createTweet'), 'no X embed on click');
+  assert.ok(!app.includes('iframe'), 'no embed iframe created');
+  assert.ok(!app.includes('Load media'), 'no click-to-load embed path');
+  const styles = readFileSync(join(SITE, 'styles.css'), 'utf8');
+  assert.match(styles, /\.preview\{[^}]*aspect-ratio:16\/10/);
+  const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
+  assert.match(middleware, /img-src[^"]*https:\/\/pbs\.twimg\.com/);
+});
