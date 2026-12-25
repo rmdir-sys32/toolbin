@@ -7,9 +7,11 @@ posts — every tool, reel and bookmark worth keeping, tossed in one bin.
 
 ## How it works
 
-- **Data:** a public Google Sheet ("Toolbin") is the live source. The site
-  fetches all rows in one lightweight CSV request on load, so appending a
-  row makes a new card appear on refresh — no redeploy. The bundled
+- **Data:** a public Google Sheet ("Toolbin") is the live source. The
+  browser fetches `/api/posts`, a same-origin Vercel function that proxies
+  the sheet CSV server-side (browser-direct sheet fetches break for
+  signed-in Google users) with a 60s CDN cache, so appending a row makes
+  a new card appear on refresh — no redeploy. The bundled
   `data/bookmarks.json` (80 records: 63 X + 17 Instagram) is only a
   fallback if the sheet fetch fails. Sheet columns:
   `platform,id,url,author_handle,author_name,posted_at,text,summary,category,tags,action,media,links,added_at,preview_url`
@@ -58,6 +60,7 @@ python3 scripts/cache-previews.py           # refreshes data/previews.json
 |---|---|
 | `index.html`, `app.js`, `styles.css` | The explorer shell and logic. |
 | `middleware.js` | Vercel Routing Middleware: security headers + CSP (no embeds: `frame-src 'none'`). Legacy auth paths redirect to `/`. |
+| `api/posts.js` | Same-origin proxy of the Google Sheet CSV (60s cache); the frontend's only data request. |
 | `api/media.js` | Legacy same-origin X media-metadata helper (no longer called by the frontend). |
 | `data/bookmarks.json` | Fallback snapshot (80 records). |
 | `data/previews.json` | Fallback cached preview thumbnail links per X post id. |

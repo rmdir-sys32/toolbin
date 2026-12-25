@@ -98,7 +98,7 @@ test('no bookmark data baked into page assets (data loads from data/bookmarks.js
   const records = JSON.parse(readFileSync(join(SITE, 'data', 'bookmarks.json'), 'utf8'));
   const publicFiles = [
     'index.html', 'app.js', 'styles.css', 'middleware.js',
-    'api/media.js', 'robots.txt', 'vercel.json', 'package.json',
+    'api/media.js', 'api/posts.js', 'robots.txt', 'vercel.json', 'package.json',
   ];
   const bundle = publicFiles
     .map((name) => readFileSync(join(SITE, name), 'utf8'))
@@ -116,18 +116,28 @@ test('no bookmark data baked into page assets (data loads from data/bookmarks.js
   }
 });
 
-test('live data: one Google Sheet CSV fetch, bundled JSON only as fallback', () => {
+test('live data: /api/posts same-origin proxy first, bundled JSON fallback', () => {
   const app = readFileSync(join(SITE, 'app.js'), 'utf8');
-  assert.match(app, /SHEET_ID = '107-eoJe5jIioPtIalrRFfoPqTxmcJnDJPBYwqvAyF_U'/);
-  assert.match(app, /gviz\/tq` \+\s*`\?tqx=out:csv&sheet=/);
-  assert.match(app, /cache: 'no-cache'/);
+  // Browser must never fetch Google directly (signed-in redirect breakage).
+  assert.ok(!app.includes('docs.google.com'), 'no browser-direct sheet fetch');
+  assert.ok(!app.includes('gviz'), 'no browser-direct gviz fetch');
+  assert.match(app, /fetchWithTimeout\('\/api\/posts'/);
   assert.match(app, /function parseCsv/);
   assert.match(app, /sheetRowsToRecords\(parseCsv\(text\)\)/);
-  // Fallback snapshot fetch exists and comes after the sheet attempt.
-  assert.ok(app.indexOf('gviz/tq') < app.indexOf("fetch('/data/bookmarks.json'"));
+  // Fallback snapshot fetch exists and comes after the proxy attempt.
+  assert.ok(app.indexOf("'/api/posts'") < app.indexOf("'/data/bookmarks.json'"));
+  // Load errors and render errors are reported distinctly.
+  assert.match(app, /Render failed after loading posts/);
+  assert.match(app, /els\.loadMore\.hidden = true;\s*\nrenderFilters\(\);/);
   const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
-  assert.match(middleware, /connect-src[^"]*https:\/\/docs\.google\.com/);
-  assert.match(middleware, /connect-src[^"]*googleusercontent\.com/, 'gviz redirects there; CSP must allow it');
+  assert.match(middleware, /connect-src 'self'"/, 'same-origin only connect');
+  assert.ok(!middleware.includes('googleusercontent'));
+  const styles = readFileSync(join(SITE, 'styles.css'), 'utf8');
+  assert.match(styles, /\[hidden\]\{display:none !important\}/,
+    'hidden must win over #loadMore display:block');
+  const posts = readFileSync(join(SITE, 'api', 'posts.js'), 'utf8');
+  assert.match(posts, /107-eoJe5jIioPtIalrRFfoPqTxmcJnDJPBYwqvAyF_U/);
+  assert.match(posts, /s-maxage=60/);
 });
 
 test('robots.txt allows indexing, points to sitemap, contains no data', () => {

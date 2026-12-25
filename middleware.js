@@ -30,7 +30,7 @@ const SECURITY_HEADERS = {
     "img-src 'self' data: https://pbs.twimg.com",
     "media-src 'none'",
     "frame-src 'none'",
-    "connect-src 'self' https://docs.google.com https://*.googleusercontent.com",
+    "connect-src 'self'",
     "font-src 'self'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -51,6 +51,12 @@ const LEGACY_AUTH_PATHS = new Set([
 
 export default function middleware(request) {
   const { pathname } = new URL(request.url);
+  if (pathname === '/api/posts') {
+    // The function sets Cache-Control itself (public, s-maxage=60) so the
+    // sheet proxy is CDN-cached; every other header still applies.
+    const { 'Cache-Control': _ignored, ...headers } = SECURITY_HEADERS;
+    return next({ headers });
+  }
   if (LEGACY_AUTH_PATHS.has(pathname)) {
     return new Response(null, {
       status: 302,

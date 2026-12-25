@@ -2,10 +2,11 @@
 
 // Toolbin (public deployment): X bookmarks and Instagram saved posts
 // in one dashboard.
-// Live data source: the public Toolbin Google Sheet, fetched on every
-// load so new rows appear on refresh with no redeploy. The bundled
-// data/bookmarks.json snapshot is only a fallback if the sheet fetch
-// fails. This bundle contains NO saved-post data.
+// Live data source: the public Toolbin Google Sheet, proxied same-origin
+// via /api/posts (browser-direct sheet fetches break for signed-in Google
+// users), so new rows appear on refresh with no redeploy. The bundled
+// data/bookmarks.json snapshot is only a fallback if the proxy fails.
+// This bundle contains NO saved-post data.
 // Cards show a static cached preview thumbnail (record.preview_url from
 // the sheet, else bundled data/previews.json) plus saved text. Clicking a
 // preview opens the original post on X/Instagram in a new tab; this site
@@ -26,10 +27,6 @@ const CATEGORIES = [
 ];
 const ACTIONS = ['Read', 'Try', 'Apply', 'Share', 'Archive'];
 const EDITS_KEY = 'xbm-edits-v1';
-// Public Toolbin Google Sheet (anyone-with-link viewer). Append one row
-// there to add a post; no redeploy needed.
-const SHEET_ID = '107-eoJe5jIioPtIalrRFfoPqTxmcJnDJPBYwqvAyF_U';
-const SHEET_TAB = 'Toolbin';
 
 const state = {
   records: [],
@@ -352,7 +349,7 @@ els.loadMore.addEventListener('click', () => {
     `Show more (${lastVisible.length - Math.min(state.limit, lastVisible.length)} left)`;
 });
 
-// ---------- Data loading: one sheet fetch, bundled fallback ----------
+// ---------- Data loading: /api/posts proxy, bundled fallback ----------
 
 // Minimal RFC 4180 CSV parser: quoted fields, embedded commas/newlines,
 // doubled quotes. Enough for the sheet, no library needed.
@@ -418,36 +415,52 @@ function sheetRowsToRecords(rows) {
   return records;
 }
 
-async function loadRecords() {
-  // One lightweight fetch for every row. The gviz endpoint redirects to a
-  // *.googleusercontent.com host, so CSP connect-src must allow both.
-  const sheetUrl =
-    `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq` +
-    `?tqx=out:csv&sheet=${encodeURIComponent(SHEET_TAB)}`;
+// fetch with a timeout that also works where AbortSignal.timeout is
+// missing (older Safari threw on it, which could kill the load path).
+async function fetchWithTimeout(url, options = {}, ms = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
   try {
-    const response = await fetch(sheetUrl, {
-      cache: 'no-cache', signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const text = await response.text();
-    if (/^\s*</.test(text)) throw new Error('Sheet returned HTML, not CSV');
-    const records = sheetRowsToRecords(parseCsv(text));
-    if (!records.length) throw new Error('Sheet returned no rows');
-    return records;
-  } catch (sheetError) {
-    // Bundled snapshot must save the page if the sheet path fails for any
-    // reason (CSP, redirect, sharing change, network).
-    console.warn('Sheet load failed, using bundled snapshot:', sheetError);
-    const response = await fetch('/data/bookmarks.json', {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadRecords() {
+  // 1) Same-origin proxy of the Google Sheet (api/posts.js). No browser
+  // Google session, CORS, or CSP allowance for Google hosts involved.
+  try {
+    const response = await fetchWithTimeout('/api/posts', {
       credentials: 'same-origin',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    const records = Array.isArray(data) ? data : data.bookmarks;
-    if (!Array.isArray(records) || !records.length) {
-      throw new Error('Unexpected data format');
-    }
+    const text = await response.text();
+    if (/^\s*</.test(text)) throw new Error('Proxy returned HTML, not CSV');
+    const records = sheetRowsToRecords(parseCsv(text));
+    if (!records.length) throw new Error('Proxy returned no rows');
     return records;
+  } catch (proxyError) {
+    // 2) Bundled snapshot must save the page if the proxy/sheet fails.
+    console.warn('Sheet proxy load failed, using bundled snapshot:', proxyError);
+    let lastError = proxyError;
+    for (const path of ['/data/bookmarks.json', 'data/bookmarks.json']) {
+      try {
+        const response = await fetchWithTimeout(path, {
+          credentials: 'same-origin', cache: 'no-store',
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const records = Array.isArray(data) ? data : data.bookmarks;
+        if (!Array.isArray(records) || !records.length) {
+          throw new Error('Unexpected data format');
+        }
+        return records;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError;
   }
 }
 
@@ -464,14 +477,34 @@ async function loadPreviews() {
   }
 }
 
-Promise.all([loadRecords(), loadPreviews()])
-  .then(([records, previews]) => {
-    state.records = records;
-    state.previews = previews;
-    render();
-  })
-  .catch((error) => {
+// Populate the dropdowns immediately so they are never empty, and keep
+// Show more hidden until records actually load.
+els.loadMore.hidden = true;
+renderFilters();
+
+(async () => {
+  let records;
+  let previews;
+  try {
+    [records, previews] = await Promise.all([loadRecords(), loadPreviews()]);
+  } catch (error) {
+    // Load failure only: neither proxy nor bundled snapshot worked.
     console.error('Could not load saved posts:', error);
+    els.loadMore.hidden = true;
     els.status.textContent =
       'Could not load saved posts. Reload the page to try again.';
-  });
+    return;
+  }
+  state.records = records;
+  state.previews = previews;
+  try {
+    render();
+  } catch (error) {
+    // Data loaded fine; a display bug must not masquerade as a load error.
+    console.error('Render failed after loading posts:', error);
+    els.loadMore.hidden = true;
+    els.status.textContent =
+      `${records.length} saved posts loaded, but displaying them failed. ` +
+      'Reload the page to try again.';
+  }
+})();

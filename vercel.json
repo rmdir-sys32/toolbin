@@ -18,7 +18,7 @@
           "value": "no-referrer"
         }
       ],
-      "source": "/(.*)"
+      "source": "/((?!api/posts$).*)"
     }
   ]
 }

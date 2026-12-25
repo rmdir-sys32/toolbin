@@ -197,6 +197,7 @@ button:active{transform:translateY(5px); box-shadow:0 0 0 var(--ink)}
   background:var(--ink); color:#fff; font-weight:900; font-size:14px;
   padding:8px 16px; border-radius:999px; border:2.5px solid #fff;
 }
+[hidden]{display:none !important}
 #loadMore{display:block; margin:10px auto 30px; padding:12px 26px; font-size:16px}
 .media{display:flex; flex-direction:column; gap:8px; margin-bottom:8px}
 .media img, .media video{
