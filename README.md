@@ -22,7 +22,7 @@ posts — every tool, reel and bookmark worth keeping, tossed in one bin.
   files are downloaded or stored.
 - **UI:** scrapbook / neo-brutalist design, masonry card columns, search,
   category/platform/action dropdown filters with counts, sort, per-card
-  category/action edits (kept in `localStorage`), CSV/JSON export, and
+  category/action edits (kept in `localStorage`), and
   24-card paging with "Show more".
 - **Public + indexable:** no login, by the owner's explicit choice.
   Full SEO (canonical, Open Graph/Twitter cards, JSON-LD, `robots.txt`

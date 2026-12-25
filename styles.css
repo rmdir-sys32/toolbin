@@ -127,7 +127,6 @@ button{ /* chunky keycap */
   box-shadow:0 5px 0 var(--ink); transform:translateY(0);
   transition:transform .06s ease, box-shadow .06s ease;
 }
-#exportJson{background:var(--sky)}
 button:hover{transform:translateY(2px); box-shadow:0 3px 0 var(--ink)}
 button:active{transform:translateY(5px); box-shadow:0 0 0 var(--ink)}
 :focus-visible{outline:3px solid var(--ink); outline-offset:2px}
@@ -240,12 +239,6 @@ button:active{transform:translateY(5px); box-shadow:0 0 0 var(--ink)}
   background:var(--paper); border:3px dashed var(--ink); border-radius:8px;
   text-align:center; padding:42px 18px; font-weight:800; font-size:16px;
 }
-footer{
-  margin-top:34px; max-width:780px; background:var(--paper);
-  border:3px solid var(--ink); border-radius:8px; box-shadow:var(--shadow-sm);
-  padding:16px 20px; transform:rotate(-.3deg);
-}
-footer p{margin:0; color:var(--muted); font-size:13px}
 
 /* ---------- Small screens ---------- */
 @media (max-width:560px){
@@ -262,5 +255,5 @@ footer p{margin:0; color:var(--muted); font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){
   *, *::before, *::after{transition:none !important; animation:none !important}
-  .card, footer, .action-badge{transform:none}
+  .card, .action-badge{transform:none}
 }

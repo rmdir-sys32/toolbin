@@ -30,7 +30,7 @@ const SECURITY_HEADERS = {
     "img-src 'self' data: https://pbs.twimg.com",
     "media-src 'none'",
     "frame-src 'none'",
-    "connect-src 'self' https://docs.google.com",
+    "connect-src 'self' https://docs.google.com https://*.googleusercontent.com",
     "font-src 'self'",
     "base-uri 'none'",
     "form-action 'self'",

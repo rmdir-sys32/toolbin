@@ -122,11 +122,12 @@ test('live data: one Google Sheet CSV fetch, bundled JSON only as fallback', () 
   assert.match(app, /gviz\/tq` \+\s*`\?tqx=out:csv&sheet=/);
   assert.match(app, /cache: 'no-cache'/);
   assert.match(app, /function parseCsv/);
-  assert.match(app, /sheetRowsToRecords\(parseCsv\(await response\.text\(\)\)\)/);
+  assert.match(app, /sheetRowsToRecords\(parseCsv\(text\)\)/);
   // Fallback snapshot fetch exists and comes after the sheet attempt.
-  assert.ok(app.indexOf('gviz/tq') < app.indexOf("fetch('data/bookmarks.json'"));
+  assert.ok(app.indexOf('gviz/tq') < app.indexOf("fetch('/data/bookmarks.json'"));
   const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
   assert.match(middleware, /connect-src[^"]*https:\/\/docs\.google\.com/);
+  assert.match(middleware, /connect-src[^"]*googleusercontent\.com/, 'gviz redirects there; CSP must allow it');
 });
 
 test('robots.txt allows indexing, points to sitemap, contains no data', () => {
@@ -196,4 +197,18 @@ test('static cached previews: sheet preview_url first, click opens original, no 
   assert.match(styles, /\.preview\{[^}]*aspect-ratio:16\/10/);
   const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
   assert.match(middleware, /img-src[^"]*https:\/\/pbs\.twimg\.com/);
+});
+
+test('no export buttons or export code (removed by owner choice)', () => {
+  const index = readFileSync(join(SITE, 'index.html'), 'utf8');
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  assert.ok(!index.includes('exportCsv') && !index.includes('exportJson'));
+  assert.ok(!/Export (CSV|JSON)/.test(index));
+  assert.ok(!app.includes('exportCsv') && !app.includes('exportJson'));
+});
+
+test('no footer explanation box (removed by owner choice)', () => {
+  const index = readFileSync(join(SITE, 'index.html'), 'utf8');
+  assert.ok(!index.includes('<footer'));
+  assert.ok(!index.includes('live in this one dashboard'));
 });

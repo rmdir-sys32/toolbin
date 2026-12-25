@@ -53,8 +53,6 @@ const els = {
   sort: document.getElementById('sort'),
   grid: document.getElementById('grid'),
   empty: document.getElementById('empty'),
-  exportCsv: document.getElementById('exportCsv'),
-  exportJson: document.getElementById('exportJson'),
   loadMore: document.getElementById('loadMore'),
 };
 
@@ -317,51 +315,6 @@ function render() {
     (state.category ? ` in ${state.category}` : '');
 }
 
-// ---------- Export (edited dataset) ----------
-
-function exportRecords() {
-  return state.records.map((record) => ({
-    ...effective(record),
-    platform: platformOf(record),
-  }));
-}
-
-function download(filename, content, type) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function csvCell(value) {
-  const text = Array.isArray(value) ? value.join('; ') : String(value ?? '');
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-function exportCsv() {
-  const columns = [
-    'platform', 'id', 'url', 'author_name', 'author_handle', 'posted_at', 'text',
-    'summary', 'category', 'tags', 'action', 'links', 'media',
-    'preview_url', 'extracted_at', 'batch', 'category_locked',
-  ];
-  const lines = [columns.join(',')];
-  for (const record of exportRecords()) {
-    lines.push(columns.map((column) => csvCell(record[column])).join(','));
-  }
-  download('bookmarks-export.csv', `${lines.join('\r\n')}\r\n`, 'text/csv;charset=utf-8');
-}
-
-function exportJson() {
-  download(
-    'bookmarks-export.json',
-    `${JSON.stringify(exportRecords(), null, 2)}\n`,
-    'application/json',
-  );
-}
-
 // ---------- Boot ----------
 
 els.search.addEventListener('input', () => {
@@ -398,8 +351,6 @@ els.loadMore.addEventListener('click', () => {
   els.loadMore.textContent =
     `Show more (${lastVisible.length - Math.min(state.limit, lastVisible.length)} left)`;
 });
-els.exportCsv.addEventListener('click', exportCsv);
-els.exportJson.addEventListener('click', exportJson);
 
 // ---------- Data loading: one sheet fetch, bundled fallback ----------
 
@@ -468,21 +419,27 @@ function sheetRowsToRecords(rows) {
 }
 
 async function loadRecords() {
-  // One lightweight fetch for every row (~41 KB CSV, ~15 KB gzipped).
-  // no-cache revalidates on refresh so new sheet rows show up, without
-  // cache-busting query strings hammering Google on every load.
+  // One lightweight fetch for every row. The gviz endpoint redirects to a
+  // *.googleusercontent.com host, so CSP connect-src must allow both.
   const sheetUrl =
     `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq` +
     `?tqx=out:csv&sheet=${encodeURIComponent(SHEET_TAB)}`;
   try {
-    const response = await fetch(sheetUrl, { cache: 'no-cache' });
+    const response = await fetch(sheetUrl, {
+      cache: 'no-cache', signal: AbortSignal.timeout(10000),
+    });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const records = sheetRowsToRecords(parseCsv(await response.text()));
+    const text = await response.text();
+    if (/^\s*</.test(text)) throw new Error('Sheet returned HTML, not CSV');
+    const records = sheetRowsToRecords(parseCsv(text));
     if (!records.length) throw new Error('Sheet returned no rows');
     return records;
-  } catch {
-    const response = await fetch('data/bookmarks.json', {
-      credentials: 'same-origin', cache: 'no-store',
+  } catch (sheetError) {
+    // Bundled snapshot must save the page if the sheet path fails for any
+    // reason (CSP, redirect, sharing change, network).
+    console.warn('Sheet load failed, using bundled snapshot:', sheetError);
+    const response = await fetch('/data/bookmarks.json', {
+      credentials: 'same-origin',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
@@ -496,7 +453,7 @@ async function loadRecords() {
 
 async function loadPreviews() {
   try {
-    const response = await fetch('data/previews.json', {
+    const response = await fetch('/data/previews.json', {
       credentials: 'same-origin', cache: 'no-store',
     });
     if (!response.ok) return {};
@@ -513,7 +470,8 @@ Promise.all([loadRecords(), loadPreviews()])
     state.previews = previews;
     render();
   })
-  .catch(() => {
+  .catch((error) => {
+    console.error('Could not load saved posts:', error);
     els.status.textContent =
       'Could not load saved posts. Reload the page to try again.';
   });

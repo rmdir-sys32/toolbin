@@ -68,21 +68,12 @@
       <option value="author">Author A–Z</option>
       <option value="category">Category</option>
     </select>
-    <button id="exportCsv" type="button">Export CSV</button>
-    <button id="exportJson" type="button">Export JSON</button>
   </section>
 
   <p class="empty" id="empty" hidden>No saved posts match. Try clearing the search or filters.</p>
   <section class="grid" id="grid" aria-live="polite"></section>
   <button id="loadMore" type="button" hidden>Show more</button>
 
-  <footer>
-    <p>X and Instagram saved posts live in this one dashboard. Cards show a
-    static cached preview and the saved text; clicking a preview opens the
-    original post on X or Instagram. Media is never downloaded, stored, or
-    embedded here.
-    Category/action edits are kept in this browser (localStorage) and included in exports.</p>
-  </footer>
 </main>
 
 <script src="app.js"></script>
