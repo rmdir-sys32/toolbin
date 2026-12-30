@@ -78,6 +78,7 @@ every missing preview.
 | `middleware.js` | Vercel Routing Middleware: security headers + CSP (no embeds: `frame-src 'none'`). Legacy auth paths redirect to `/`. |
 | `api/posts.js` | Queries Neon `toolbin.posts`, returns CSV (60s cache); Google Sheet backup fallback. |
 | `api/preview.js` | Serves stored preview JPEGs from Neon `toolbin.previews` (immutable cache). |
+| `api/og.js` | Serves `og.png` + `apple-touch-icon.png` from embedded base64 (see warning below). |
 | `api/media.js` | Legacy same-origin X media-metadata helper (no longer called by the frontend). |
 | `data/bookmarks.json` | Fallback snapshot (80 records). |
 | `data/previews.json` | Fallback cached preview thumbnail links per X post id. |
@@ -104,3 +105,20 @@ node --check middleware.js && node --check app.js
 Verify live: `/` 200 with canonical/OG/JSON-LD and no `noindex`,
 `/robots.txt` allows crawling, `/sitemap.xml` 200, `/api/posts` returns
 100 records with `X-Toolbin-Source: neon`, previews load from `/api/preview`.
+
+## ⚠️ Binary assets and deploys (read before deploying)
+
+Vercel is Git-linked to `rmdir-sys32/toolbin`: **every GitHub push
+auto-deploys production from the repo**, wiping anything only uploaded
+manually. The repo is pushed via snapshot push, which is UTF-8 only, so
+binary files (`og.png`, `apple-touch-icon.png`) **cannot live in the
+repo** — on 2026-12-30 a Git auto-deploy overwrote a manual deploy and
+`/og.png` 404'd.
+
+Fix in place: both PNGs are embedded as base64 in `api/og.js` (a text
+file, in the repo), and `vercel.json` rewrites `/og.png` → `/api/og`,
+`/apple-touch-icon.png` → `/api/og?icon=1`. Any future binary asset
+must get the same treatment (embed in a text route or generate at
+request time) — never rely on a manual deploy carrying it. If the OG
+art changes: rerun `scripts/make-og.py`, re-embed the new PNGs into
+`api/og.js`, push, and curl-verify `/og.png` after the Git deploy.

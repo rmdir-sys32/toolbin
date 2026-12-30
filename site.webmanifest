@@ -1,0 +1,16 @@
+{
+  "name": "Toolbin",
+  "short_name": "Toolbin",
+  "description": "Searchable, categorized saved X bookmarks and Instagram posts with summaries and previews.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#c9a7eb",
+  "theme_color": "#c9a7eb",
+  "icons": [
+    { "src": "/favicon-32x32.png", "sizes": "32x32", "type": "image/png" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

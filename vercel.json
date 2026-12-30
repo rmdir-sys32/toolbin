@@ -2,7 +2,42 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": false,
   "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/og.png",
+      "destination": "/api/og?asset=og"
+    },
+    {
+      "source": "/apple-touch-icon.png",
+      "destination": "/api/og?asset=icon"
+    },
+    {
+      "source": "/favicon.ico",
+      "destination": "/api/og?asset=favicon-ico"
+    },
+    {
+      "source": "/favicon-32x32.png",
+      "destination": "/api/og?asset=favicon-32"
+    },
+    {
+      "source": "/icon-192.png",
+      "destination": "/api/og?asset=icon-192"
+    },
+    {
+      "source": "/icon-512.png",
+      "destination": "/api/og?asset=icon-512"
+    }
+  ],
   "headers": [
+    {
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, s-maxage=604800, immutable"
+        }
+      ],
+      "source": "/(og\\.png|apple-touch-icon\\.png|favicon\\.ico|favicon-32x32\\.png|icon-192\\.png|icon-512\\.png)"
+    },
     {
       "headers": [
         {
@@ -18,7 +53,7 @@
           "value": "no-referrer"
         }
       ],
-      "source": "/((?!api/posts$|api/preview$).*)"
+      "source": "/((?!api/posts$|api/preview$|api/og$|og\\.png$|apple-touch-icon\\.png$|favicon\\.ico$|favicon-32x32\\.png$|icon-192\\.png$|icon-512\\.png$).*)"
     }
   ]
 }

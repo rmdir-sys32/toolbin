@@ -52,7 +52,11 @@ const LEGACY_AUTH_PATHS = new Set([
 
 export default function middleware(request) {
   const { pathname } = new URL(request.url);
-  if (pathname === '/api/posts' || pathname === '/api/preview') {
+  if (pathname === '/api/posts' || pathname === '/api/preview'
+      || pathname === '/api/og'
+      || ['/og.png', '/apple-touch-icon.png', '/favicon.ico',
+          '/favicon-32x32.png', '/icon-192.png', '/icon-512.png']
+        .includes(pathname)) {
     // The function sets Cache-Control itself (public, s-maxage=60) so the
     // data/preview endpoints set Cache-Control themselves (CDN/immutable);
     // every other header still applies.
