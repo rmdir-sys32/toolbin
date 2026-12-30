@@ -402,13 +402,22 @@ function renderCard(record) {
 // ---------- JS masonry ----------
 // CSS multi-column left big empty gaps under a column once preview
 // loads changed card heights. Instead: explicit column containers in
-// a flex row, each card placed into the currently shortest column by
-// measured height. Show More appends into the same columns without
-// moving existing cards; filter/search/sort re-render from scratch;
-// crossing a column-count breakpoint on resize rebalances (moving the
-// same nodes, so select listeners and loaded previews survive).
+// a flex row. Plain in-order greedy (each card into the currently
+// shortest column) still left ~one tall card of bare background under
+// the shorter columns, because a tall card arriving late lands on top
+// of an already-full column. So placement is now an optimization:
+// measure every card, then choose the column assignment that
+// minimizes column-height imbalance — exact branch-and-bound for
+// <=26 cards (initial 10, Show More 20, most filters), LPT +
+// move/swap local search beyond that. All measuring and moving
+// happens synchronously in the render task, before paint, so there
+// is no visible reshuffle. Show More re-optimizes the whole set but
+// pays a small penalty for moving an existing card, so new cards
+// move first and existing ones only shift if the bottom gap really
+// needs it. Moving DOM nodes keeps listeners and loaded previews.
 const CARD_MIN_WIDTH = 320;
 const COLUMN_GAP = 22;
+const MOVE_PENALTY = 12; // px of imbalance worth moving an old card
 let columnEls = [];
 let renderedCards = []; // card nodes in display order
 
@@ -425,33 +434,214 @@ function ensureColumns(count) {
   els.grid.replaceChildren(...columnEls);
 }
 
-function placeCards(cards) {
-  const heights = columnEls.map((col) => col.offsetHeight);
-  for (const card of cards) {
-    let target = 0;
-    for (let i = 1; i < heights.length; i += 1) {
-      if (heights[i] < heights[target]) target = i;
-    }
-    columnEls[target].append(card);
-    heights[target] = columnEls[target].offsetHeight;
-  }
+// Effective size = card height + top margin + one column gap, so a
+// column's height is sum(sizes) - COLUMN_GAP (no trailing gap).
+function cardSize(card) {
+  const margin = parseFloat(getComputedStyle(card).marginTop) || 0;
+  return card.offsetHeight + margin + COLUMN_GAP;
 }
 
-// Full rebalance: re-place every rendered card in display order.
+function columnHeights(sizes, assign, cols) {
+  const eff = new Array(cols).fill(0);
+  const counts = new Array(cols).fill(0);
+  assign.forEach((col, i) => { eff[col] += sizes[i]; counts[col] += 1; });
+  return eff.map((h, c) => (counts[c] ? h - COLUMN_GAP : 0));
+}
+
+function assignmentScore(sizes, assign, cols, current, penalize) {
+  const heights = columnHeights(sizes, assign, cols);
+  const max = Math.max(...heights);
+  const min = Math.min(...heights);
+  let moved = 0;
+  if (penalize) {
+    assign.forEach((col, i) => {
+      if (current[i] >= 0 && col !== current[i]) moved += 1;
+    });
+  }
+  // Minimize the tallest column first, then the bottom gap, then
+  // churn of already-visible cards.
+  return 2 * max + (max - min) + moved * MOVE_PENALTY;
+}
+
+function greedyAssign(sizes, cols, order) {
+  const eff = new Array(cols).fill(0);
+  const assign = new Array(sizes.length).fill(0);
+  for (const i of order) {
+    let target = 0;
+    for (let c = 1; c < cols; c += 1) {
+      if (eff[c] < eff[target]) target = c;
+    }
+    assign[i] = target;
+    eff[target] += sizes[i];
+  }
+  return assign;
+}
+
+// Local search: best single-card move or pair swap between any two
+// columns, repeated until nothing improves the score.
+function improveAssign(sizes, cols, assign, current, penalize) {
+  let best = assignmentScore(sizes, assign, cols, current, penalize);
+  for (let iter = 0; iter < 200; iter += 1) {
+    let bestMove = null;
+    let bestScore = best;
+    for (let i = 0; i < sizes.length; i += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        if (c === assign[i]) continue;
+        const from = assign[i];
+        assign[i] = c;
+        const score = assignmentScore(sizes, assign, cols, current, penalize);
+        assign[i] = from;
+        if (score < bestScore - 0.5) { bestScore = score; bestMove = [i, c, -1]; }
+      }
+    }
+    for (let i = 0; i < sizes.length; i += 1) {
+      for (let j = i + 1; j < sizes.length; j += 1) {
+        if (assign[i] === assign[j]) continue;
+        [assign[i], assign[j]] = [assign[j], assign[i]];
+        const score = assignmentScore(sizes, assign, cols, current, penalize);
+        [assign[i], assign[j]] = [assign[j], assign[i]];
+        if (score < bestScore - 0.5) { bestScore = score; bestMove = [i, -1, j]; }
+      }
+    }
+    if (!bestMove) break;
+    const [i, c, j] = bestMove;
+    if (j >= 0) [assign[i], assign[j]] = [assign[j], assign[i]];
+    else assign[i] = c;
+    best = bestScore;
+  }
+  return assign;
+}
+
+// Exact branch-and-bound (tallest card first) for small sets, seeded
+// with the best heuristic score. Returns null if the node cap hits.
+function exactAssign(sizes, cols, current, penalize, seed, seedScore) {
+  const order = sizes.map((_, i) => i)
+    .sort((a, b) => sizes[b] - sizes[a]);
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const avg = total / cols - COLUMN_GAP;
+  const eff = new Array(cols).fill(0);
+  const counts = new Array(cols).fill(0);
+  const assign = new Array(sizes.length).fill(0);
+  let best = seed.slice();
+  let bestScore = seedScore;
+  let nodes = 0;
+  let aborted = false;
+
+  function dfs(k, movedPenalty) {
+    if (aborted) return;
+    nodes += 1;
+    if (nodes > 300000) { aborted = true; return; }
+    if (k === order.length) {
+      const score = assignmentScore(sizes, assign, cols, current, penalize);
+      if (score < bestScore) { bestScore = score; best = assign.slice(); }
+      return;
+    }
+    const heights = eff.map((h, c) => (counts[c] ? h - COLUMN_GAP : 0));
+    const maxLB = Math.max(Math.max(...heights), avg);
+    const scoreLB = 2 * maxLB + Math.max(0, maxLB - avg) + movedPenalty;
+    if (scoreLB >= bestScore) return;
+    const i = order[k];
+    const tried = new Set();
+    const targets = [...Array(cols).keys()]
+      .sort((a, b) => eff[a] - eff[b]);
+    for (const c of targets) {
+      if (!penalize && counts[c] === 0 && tried.has(0)) continue;
+      if (counts[c] === 0) tried.add(0);
+      assign[i] = c;
+      eff[c] += sizes[i];
+      counts[c] += 1;
+      const penalty = penalize && current[i] >= 0 && c !== current[i]
+        ? MOVE_PENALTY : 0;
+      dfs(k + 1, movedPenalty + penalty);
+      eff[c] -= sizes[i];
+      counts[c] -= 1;
+      if (aborted) return;
+    }
+  }
+  dfs(0, 0);
+  return aborted ? null : best;
+}
+
+function optimizeAssign(sizes, cols, current, penalize) {
+  if (cols <= 1 || sizes.length <= cols) {
+    return sizes.map((_, i) => Math.min(i, cols - 1));
+  }
+  const byHeight = sizes.map((_, i) => i)
+    .sort((a, b) => sizes[b] - sizes[a]);
+  const inOrder = sizes.map((_, i) => i);
+  const seeds = [
+    greedyAssign(sizes, cols, byHeight), // LPT: tallest first
+    greedyAssign(sizes, cols, inOrder),
+  ];
+  if (penalize && current.some((c) => c >= 0)) {
+    // Keep existing cards where they are, greedy-place only new ones.
+    const keep = current.slice();
+    const eff = new Array(cols).fill(0);
+    keep.forEach((c, i) => { if (c >= 0) eff[c] += sizes[i]; });
+    keep.forEach((c, i) => {
+      if (c >= 0) return;
+      let target = 0;
+      for (let col = 1; col < cols; col += 1) {
+        if (eff[col] < eff[target]) target = col;
+      }
+      keep[i] = target;
+      eff[target] += sizes[i];
+    });
+    seeds.push(keep);
+  }
+  let best = null;
+  let bestScore = Infinity;
+  for (const seed of seeds) {
+    const improved = improveAssign(
+      sizes, cols, seed.slice(), current, penalize);
+    const score = assignmentScore(sizes, improved, cols, current, penalize);
+    if (score < bestScore) { bestScore = score; best = improved; }
+  }
+  // Exact pass only when heuristics left a visible bottom gap;
+  // otherwise it would burn ~100ms proving a good layout optimal.
+  const heights = columnHeights(sizes, best, cols);
+  if (sizes.length <= 26
+      && Math.max(...heights) - Math.min(...heights) > 120) {
+    const exact = exactAssign(sizes, cols, current, penalize, best, bestScore);
+    if (exact) best = exact;
+  }
+  return best;
+}
+
+// Place every rendered card: measure at column width, optimize the
+// assignment, then distribute keeping display order within columns.
+// `newCards` are the just-added batch (no move penalty); existing
+// cards keep their column unless moving fixes the bottom gap.
+function placeCards(cards, newCards = []) {
+  const cols = columnEls.length;
+  const current = cards.map((card) => columnEls.findIndex(
+    (col) => col.contains(card)));
+  const fresh = new Set(newCards);
+  // New cards must be in the DOM at column width to measure; park
+  // them in column 0 for this synchronous pass (no paint in between).
+  for (const card of cards) {
+    if (!card.parentNode) columnEls[0].append(card);
+  }
+  const sizes = cards.map(cardSize);
+  const penalize = cards.some((card, i) => current[i] >= 0 && !fresh.has(card));
+  const assign = optimizeAssign(sizes, cols, current, penalize);
+  const buckets = Array.from({ length: cols }, () => []);
+  cards.forEach((card, i) => buckets[assign[i]].push(card));
+  buckets.forEach((bucket, c) => columnEls[c].replaceChildren(...bucket));
+}
+
+// Full rebalance: re-place every rendered card (filter/search/sort,
+// resize breakpoint, preview-failure height change).
 function layoutAll() {
   ensureColumns(columnCount());
-  for (const col of columnEls) col.replaceChildren();
   placeCards(renderedCards);
 }
 
-// Append a Show More batch into the existing columns; only if the
-// column count changed since (missed resize) fall back to rebalance.
+// Show More: optimize old + new together, existing cards penalized
+// for moving. Column-count change falls back to the same path.
 function appendCards(cards) {
-  if (!columnEls.length || columnEls.length !== columnCount()) {
-    layoutAll();
-  } else {
-    placeCards(cards);
-  }
+  ensureColumns(columnCount());
+  placeCards(renderedCards, cards);
 }
 
 let rebalanceTimer = null;
@@ -469,6 +659,11 @@ function tagCard(card, index) {
   if (nth % 3 === 2) card.classList.add('tilt-a');
   if (nth % 4 === 3) card.classList.add('tilt-b');
   return card;
+}
+
+// Font swap can change card heights after first placement.
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => scheduleRebalance());
 }
 
 let resizeTimer = null;
@@ -537,8 +732,9 @@ els.sort.addEventListener('change', () => {
 els.loadMore.addEventListener('click', () => {
   const start = state.limit;
   state.limit += PAGE_SIZE;
-  // Append only the new cards into the shortest columns; existing
-  // cards (and their loaded previews) don't move or reload.
+  // Append the new batch and re-optimize column balance; existing
+  // cards move only if the bottom gap needs it (move penalty), and
+  // moving a node never reloads its preview.
   const cards = lastVisible.slice(start, state.limit)
     .map((record, i) => tagCard(renderCard(record), start + i));
   renderedCards.push(...cards);

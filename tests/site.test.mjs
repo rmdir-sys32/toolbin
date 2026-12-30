@@ -266,7 +266,7 @@ test('stored previews + daisyUI-style open buttons + status counts', () => {
   assert.match(preview, /MICRO_PROJECTS_DATABASE_URL/);
 });
 
-test('JS masonry: explicit columns, shortest-column placement, no CSS columns', () => {
+test('JS masonry: explicit columns, optimized balancing, no CSS columns', () => {
   const app = readFileSync(join(SITE, 'app.js'), 'utf8');
   const styles = readFileSync(join(SITE, 'styles.css'), 'utf8');
   // CSS multi-column (the gap bug) is gone; flex row of column containers.
@@ -278,11 +278,17 @@ test('JS masonry: explicit columns, shortest-column placement, no CSS columns', 
   assert.match(app, /const CARD_MIN_WIDTH = 320;/);
   assert.match(app, /function columnCount\(\)/);
   assert.match(app, /els\.grid\.clientWidth/);
-  // Each card goes to the currently shortest measured column.
-  assert.match(app, /function placeCards\(cards\)/);
-  assert.match(app, /heights\[i\] < heights\[target\]/);
-  assert.match(app, /columnEls\[target\]\.append\(card\)/);
-  // Full render rebalances; Show More appends without moving existing.
+  // Placement is optimized, not in-order greedy: LPT seed, move/swap
+  // local search, exact branch-and-bound for small sets, move
+  // penalty so Show More shifts new cards before existing ones.
+  assert.match(app, /function placeCards\(cards, newCards = \[\]\)/);
+  assert.match(app, /function optimizeAssign\(sizes, cols, current, penalize\)/);
+  assert.match(app, /function exactAssign\(/);
+  assert.match(app, /function improveAssign\(/);
+  assert.match(app, /const MOVE_PENALTY = 12;/);
+  assert.match(app, /sizes\.length <= 26/);
+  assert.match(app, /buckets\[assign\[i\]\]\.push\(card\)/);
+  // Full render rebalances; Show More re-optimizes old + new.
   assert.match(app, /renderedCards = visible\.slice\(0, state\.limit\)/);
   assert.match(app, /layoutAll\(\);/);
   assert.match(app, /renderedCards\.push\(\.\.\.cards\);\s*\n\s*appendCards\(cards\);/);
