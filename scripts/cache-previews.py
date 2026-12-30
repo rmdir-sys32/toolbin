@@ -11,19 +11,21 @@ Modes:
   --sheet          Backfill the `preview_url` column (last column) of the
                    live Toolbin Google Sheet for rows missing it. X rows
                    reuse data/previews.json first, then fxtwitter.
-                   Instagram rows are left blank: Instagram blocks
-                   unauthenticated thumbnail fetches (embed page 403),
-                   so those cards show saved text and open the post.
+                   Instagram/web rows use the page og:image link
+                   (metadata only); blanks stay text + open link.
   --for-url <url>  Print the preview thumbnail URL for one new X post
                    (used by the WhatsApp intake flow at add-time so the
                    sheet row is appended with preview_url already set).
-                   Prints nothing for Instagram / text-only / failures.
+                   Instagram/web URLs print their og:image link. Prints nothing
+    for text-only / failures.
 """
 import json
 import re
 import subprocess
 import sys
 import time
+import html as html_lib
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -51,6 +53,20 @@ def fetch_preview(post_id):
         if thumb and thumb.startswith("https://pbs.twimg.com/"):
             return {"thumbnail": thumb, "type": item.get("type") or "photo"}
     return None
+
+
+def fetch_og_image(url):
+    """og:image thumbnail LINK from a public page (IG/web). No download
+    of the image itself; returns '' when blocked/absent."""
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (compatible; ToolbinPreview/1.0)"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        page = resp.read(400000).decode("utf-8", "ignore")
+    m = (re.search(r'property=["\']og:image["\'][^>]*content=["\']([^"\']+)', page)
+         or re.search(r'content=["\']([^"\']+)["\'][^>]*property=["\']og:image', page))
+    if not m:
+        return ""
+    return urllib.parse.urljoin(url, html_lib.unescape(m.group(1)))
 
 
 def load_previews():
@@ -127,7 +143,8 @@ def backfill_sheet():
 
     previews = load_previews()
     counts = {"x_cached": 0, "x_text_only": 0, "x_failed": 0,
-              "ig_blank": 0, "already": 0}
+              "og_cached": 0, "og_blank": 0, "already": 0}
+    url_i = headers.index("url") if "url" in headers else None
     values = [["preview_url"]]
     for row in rows[1:]:
         platform = row[platform_i] if len(row) > platform_i else ""
@@ -138,9 +155,17 @@ def backfill_sheet():
             counts["already"] += 1
             values.append([existing])
             continue
-        if platform == "instagram":
-            counts["ig_blank"] += 1
-            values.append([""])
+        if platform in ("instagram", "web"):
+            post_url = row[url_i] if url_i is not None and len(row) > url_i else ""
+            thumb = ""
+            if post_url.startswith("https://"):
+                try:
+                    thumb = fetch_og_image(post_url)
+                except Exception as exc:
+                    print(f"  og failed {post_url}: {exc}", flush=True)
+                time.sleep(DELAY_SECONDS)
+            counts["og_cached" if thumb else "og_blank"] += 1
+            values.append([thumb])
             continue
         thumb = (previews.get(post_id) or {}).get("thumbnail", "")
         if not thumb and post_id.isdigit():
@@ -180,7 +205,10 @@ def backfill_sheet():
 def preview_for_url(url):
     match = re.search(r"(?:x\.com|twitter\.com)/[^/]+/status/(\d+)", url or "")
     if not match:
-        return ""
+        try:
+            return fetch_og_image(url) if (url or "").startswith("https://") else ""
+        except Exception:
+            return ""
     post_id = match.group(1)
     cached = (load_previews().get(post_id) or {}).get("thumbnail", "")
     if cached:

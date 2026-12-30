@@ -36,10 +36,10 @@ const state = {
   platform: '',
   action: '',
   sort: 'newest',
-  limit: 24,
+  limit: 10,
   previews: {},
 };
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 10;
 
 const els = {
   status: document.getElementById('status'),
@@ -88,11 +88,14 @@ function saveEdits() {
 }
 
 function platformOf(record) {
-  return record.platform === 'instagram' ? 'instagram' : 'x';
+  if (record.platform === 'instagram') return 'instagram';
+  if (record.platform === 'web') return 'web';
+  return 'x';
 }
 
 function platformLabel(record) {
-  return platformOf(record) === 'instagram' ? 'Instagram' : 'X';
+  const p = platformOf(record);
+  return p === 'instagram' ? 'Instagram' : p === 'web' ? 'Web' : 'X';
 }
 
 // Edit-storage key. X records keep their historical bare-id key so edits
@@ -123,7 +126,8 @@ function safePostUrl(record) {
   try {
     const url = new URL(record.url);
     if (url.protocol !== 'https:') return null;
-    if (!PLATFORM_HOSTS[platformOf(record)].includes(url.hostname)) return null;
+    const hosts = PLATFORM_HOSTS[platformOf(record)];
+    if (hosts && !hosts.includes(url.hostname)) return null;
     return url.href;
   } catch {
     return null;
@@ -215,6 +219,44 @@ function labelledSelect(labelText, options, value, onChange) {
   return label;
 }
 
+// Preview images load gently: max 3 at a time, only for rendered cards
+// (first 10, then each Show More batch). The service worker caches each
+// fetched preview in Cache Storage, so repeats don't refetch.
+const previewQueue = [];
+let previewsLoading = 0;
+function queuePreview(img, link, record) {
+  previewQueue.push({ img, link, record, retries: 0 });
+  pumpPreviewQueue();
+}
+function pumpPreviewQueue() {
+  while (previewsLoading < 3 && previewQueue.length) {
+    const job = previewQueue.shift();
+    if (!job.img.isConnected) continue;
+    previewsLoading += 1;
+    const done = () => { previewsLoading -= 1; pumpPreviewQueue(); };
+    job.img.addEventListener('load', () => {
+      job.link.classList.add('preview-loaded');
+      done();
+    }, { once: true });
+    job.img.addEventListener('error', () => {
+      if (job.retries < 1) {
+        job.retries += 1;
+        const sep = job.img.dataset.src.includes('?') ? '&' : '?';
+        job.img.src = `${job.img.dataset.src}${sep}tb-retry=1`;
+        return; // still loading; load/error handlers stay for retry
+      }
+      // Broken preview: drop the image box, leave saved text + open link.
+      const open = el('a', 'open', `Open on ${platformLabel(job.record)} \u2197`);
+      open.href = job.link.href;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      job.link.replaceWith(open);
+      done();
+    });
+    job.img.src = job.img.dataset.src;
+  }
+}
+
 function renderCard(record) {
   const eff = effective(record);
   const catIndex = Math.max(0, CATEGORIES.indexOf(eff.category));
@@ -252,10 +294,10 @@ function renderCard(record) {
   // media is ever loaded on this site.
   const bundled = platformOf(record) === 'x'
     ? state.previews[String(record.id)] : null;
-  const previewUrl = /^https:\/\/pbs\.twimg\.com\//.test(record.preview_url || '')
+  const isHttps = (u) => /^https:\/\//.test(u || '');
+  const previewUrl = isHttps(record.preview_url)
     ? record.preview_url
-    : (bundled && /^https:\/\/pbs\.twimg\.com\//.test(bundled.thumbnail || '')
-      ? bundled.thumbnail : '');
+    : (bundled && isHttps(bundled.thumbnail) ? bundled.thumbnail : '');
   const postUrl = safePostUrl(record);
   if (previewUrl && postUrl) {
     const previewLink = el('a', 'preview');
@@ -264,14 +306,16 @@ function renderCard(record) {
     previewLink.rel = 'noopener noreferrer';
     previewLink.title = `Open on ${platformLabel(record)}`;
     const img = document.createElement('img');
-    img.loading = 'lazy';
-    img.src = previewUrl;
+    img.loading = 'eager';
+    img.decoding = 'async';
+    img.dataset.src = previewUrl;
     img.alt = 'Post preview';
-    img.addEventListener('error', () => previewLink.remove());
+    const placeholder = el('span', 'preview-placeholder', 'Loading preview…');
     const overlay = el('span', 'preview-overlay',
       `Open on ${platformLabel(record)} ↗`);
-    previewLink.append(img, overlay);
+    previewLink.append(placeholder, img, overlay);
     embed.append(previewLink);
+    queuePreview(img, previewLink, record);
   }
   embed.append(fallback);
   card.append(embed);
@@ -321,9 +365,11 @@ function render() {
   els.loadMore.textContent =
     `Show more (${visible.length - Math.min(state.limit, visible.length)} left)`;
   const xCount = state.records.filter((r) => platformOf(r) === 'x').length;
-  const igCount = state.records.length - xCount;
+  const igCount = state.records.filter((r) => platformOf(r) === 'instagram').length;
+  const webCount = state.records.length - xCount - igCount;
   els.status.textContent =
     `${state.records.length} saved · ${xCount} X · ${igCount} Instagram` +
+    (webCount ? ` · ${webCount} Web` : '') +
     ` · showing ${Math.min(state.limit, visible.length)} of ${visible.length}` +
     (state.category ? ` in ${state.category}` : '');
 }
@@ -497,6 +543,9 @@ async function loadPreviews() {
 // Show more hidden until records actually load.
 els.loadMore.hidden = true;
 renderFilters();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 
 (async () => {
   let records;

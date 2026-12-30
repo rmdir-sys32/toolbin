@@ -206,7 +206,7 @@ test('static cached previews: sheet preview_url first, click opens original, no 
   const styles = readFileSync(join(SITE, 'styles.css'), 'utf8');
   assert.match(styles, /\.preview\{[^}]*aspect-ratio:16\/10/);
   const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
-  assert.match(middleware, /img-src[^"]*https:\/\/pbs\.twimg\.com/);
+  assert.match(middleware, /img-src[^"]*https:/);
 });
 
 test('no export buttons or export code (removed by owner choice)', () => {
@@ -221,4 +221,20 @@ test('no footer explanation box (removed by owner choice)', () => {
   const index = readFileSync(join(SITE, 'index.html'), 'utf8');
   assert.ok(!index.includes('<footer'));
   assert.ok(!index.includes('live in this one dashboard'));
+});
+
+test('10 at a time + service worker preview cache', () => {
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
+  assert.match(app, /const PAGE_SIZE = 10;/);
+  assert.match(app, /limit: 10,/);
+  assert.match(app, /queuePreview/);
+  assert.match(app, /previewsLoading < 3/);
+  assert.match(app, /preview-placeholder/);
+  assert.match(app, /serviceWorker\.register\('\/sw\.js'\)/);
+  const sw = readFileSync(join(SITE, 'sw.js'), 'utf8');
+  assert.match(sw, /toolbin-previews-v1/);
+  assert.match(sw, /destination !== 'image'/);
+  assert.match(sw, /cache\.match/);
+  assert.match(middleware, /worker-src 'self'/);
 });

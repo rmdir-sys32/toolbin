@@ -25,7 +25,7 @@ posts — every tool, reel and bookmark worth keeping, tossed in one bin.
 - **UI:** scrapbook / neo-brutalist design, masonry card columns, search,
   category/platform/action dropdown filters with counts, sort, per-card
   category/action edits (kept in `localStorage`), and
-  24-card paging with "Show more".
+  10-card paging with "Show more" (only the next 10 fetch previews, max 3 at a time). Fetched preview images are held in the browser Cache Storage by sw.js (cache-first for images only; HTML/app/api always network), so repeats do not refetch.
 - **Public + indexable:** no login, by the owner's explicit choice.
   Full SEO (canonical, Open Graph/Twitter cards, JSON-LD, `robots.txt`
   allow + `sitemap.xml`) and Vercel Web Analytics
@@ -44,7 +44,7 @@ python3 scripts/cache-previews.py --for-url "https://x.com/<handle>/status/<id>"
 
 Put that URL in the row's `preview_url` column (last column) in the same
 append. Instagram blocks unauthenticated thumbnail fetches, so Instagram
-rows leave `preview_url` blank and show saved text + an "Open on
+rows with no resolvable thumbnail leave `preview_url` blank and show saved text + an "Open on
 Instagram" link. Text-only/deleted X posts also stay blank.
 
 To backfill any sheet rows missing `preview_url`:
