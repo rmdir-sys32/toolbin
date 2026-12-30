@@ -225,8 +225,8 @@ function labelledSelect(labelText, options, value, onChange) {
 // fetched preview in Cache Storage, so repeats don't refetch.
 const previewQueue = [];
 let previewsLoading = 0;
-function queuePreview(img, link, record) {
-  previewQueue.push({ img, link, record, retries: 0 });
+function queuePreview(img, link, record, savedText) {
+  previewQueue.push({ img, link, record, savedText, retries: 0 });
   pumpPreviewQueue();
 }
 function pumpPreviewQueue() {
@@ -246,6 +246,11 @@ function pumpPreviewQueue() {
     }, 15000);
     job.img.addEventListener('load', () => {
       job.link.classList.add('preview-loaded');
+      // Preview loaded: About (summary) already says what the post is,
+      // so hide saved text on this card. Text stays in the database and
+      // in search; it only leaves the UI. Missing/failed preview keeps
+      // saved text visible as the fallback.
+      if (job.savedText) job.savedText.hidden = true;
       done();
     }, { once: true });
     job.img.addEventListener('error', () => {
@@ -344,7 +349,7 @@ function renderCard(record) {
       el('span', 'btn btn-sm btn-neutral preview-overlay'), record);
     previewLink.append(placeholder, img, overlay);
     embed.append(previewLink);
-    queuePreview(img, previewLink, record);
+    queuePreview(img, previewLink, record, fallback);
   }
   embed.append(fallback);
   card.append(embed);

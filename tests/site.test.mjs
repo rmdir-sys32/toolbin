@@ -265,3 +265,17 @@ test('stored previews + daisyUI-style open buttons + status counts', () => {
   assert.match(preview, /immutable/);
   assert.match(preview, /MICRO_PROJECTS_DATABASE_URL/);
 });
+
+test('saved text hidden once preview loads, kept in data + search', () => {
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  // Card passes its saved-text element into the preview queue...
+  assert.match(app, /queuePreview\(img, previewLink, record, fallback\)/);
+  // ...and a successful preview load hides it (About/summary stays).
+  assert.match(app, /job\.savedText\.hidden = true/);
+  assert.match(app, /record\.summary\) card\.append\(el\('div', 'summary'/);
+  // Failure path leaves saved text visible as fallback.
+  assert.match(app, /Broken preview: drop the image box, leave saved text/);
+  // Text remains in the record and searchable; only UI hides it.
+  assert.match(app, /record\.text, record\.summary/);
+  assert.match(app, /fallback\.append\(document\.createTextNode\(record\.text/);
+});
