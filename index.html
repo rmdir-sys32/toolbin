@@ -13,11 +13,20 @@
 <meta property="og:title" content="Toolbin — Saved X &amp; Instagram Posts, Categorized">
 <meta property="og:description" content="Every tool, reel and bookmark worth keeping, tossed in one bin. Searchable and categorized saved posts from X and Instagram.">
 <meta property="og:url" content="https://tool-bin.vercel.app/">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://tool-bin.vercel.app/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Toolbin wordmark: tool in black, bin in white on a red block, on a cream card over a purple dotted background">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Toolbin — Saved X &amp; Instagram Posts, Categorized">
 <meta name="twitter:description" content="Every tool, reel and bookmark worth keeping, tossed in one bin. Searchable and categorized saved posts from X and Instagram.">
+<meta name="twitter:image" content="https://tool-bin.vercel.app/og.png">
+<meta name="twitter:image:alt" content="Toolbin wordmark: tool in black, bin in white on a red block, on a cream card over a purple dotted background">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebApplication","name":"Toolbin","url":"https://tool-bin.vercel.app/","description":"Searchable, categorized explorer for saved X bookmarks and Instagram posts with summaries, tags and static previews.","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"WebApplication","name":"Toolbin","url":"https://tool-bin.vercel.app/","image":"https://tool-bin.vercel.app/og.png","description":"Searchable, categorized explorer for saved X bookmarks and Instagram posts with summaries, tags and static previews.","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -38,7 +47,7 @@
   <span class="corner corner-br" aria-hidden="true"></span>
   <span class="tape tape-header" aria-hidden="true"></span>
   <p class="label">Saved posts · X + Instagram</p>
-  <h1>Tool<span class="highlight">bin</span></h1>
+  <h1 class="wordmark" aria-label="Toolbin"><span aria-hidden="true">tool<span class="bin-block">bin</span></span></h1>
   <p class="tagline">Every tool, reel and bookmark worth keeping, tossed in one bin.</p>
   <p class="sub" id="status">Loading…</p>
 </header>

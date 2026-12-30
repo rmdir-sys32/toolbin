@@ -150,7 +150,19 @@ test('robots.txt allows indexing, points to sitemap, contains no data', () => {
   assert.ok(!index.includes('noindex'));
   assert.match(index, /rel="canonical" href="https:\/\/tool-bin\.vercel\.app\/"/);
   assert.match(index, /property="og:title"/);
-  assert.match(index, /name="twitter:card"/);
+  assert.match(index, /property="og:image" content="https:\/\/tool-bin\.vercel\.app\/og\.png"/);
+  assert.match(index, /property="og:image:width" content="1200"/);
+  assert.match(index, /property="og:image:height" content="630"/);
+  assert.match(index, /name="twitter:card" content="summary_large_image"/);
+  assert.match(index, /name="twitter:image" content="https:\/\/tool-bin\.vercel\.app\/og\.png"/);
+  assert.match(index, /rel="icon" href="\/favicon\.svg"/);
+  assert.match(index, /rel="apple-touch-icon" href="\/apple-touch-icon\.png"/);
+  assert.match(index, /class="wordmark" aria-label="Toolbin"/);
+  assert.match(index, /class="bin-block">bin</);
+  const og = readFileSync(join(SITE, 'og.png'));
+  assert.equal(og.readUInt32BE(16), 1200); // PNG IHDR width
+  assert.equal(og.readUInt32BE(20), 630); // PNG IHDR height
+  assert.ok(og.length < 300 * 1024, `og.png too big: ${og.length}`);
   assert.match(index, /application\/ld\+json/);
   assert.match(index, /name="description"/);
   assert.match(index, /_vercel\/insights\/script\.js/);
