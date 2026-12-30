@@ -260,13 +260,17 @@ function pumpPreviewQueue() {
         job.img.src = `${job.img.dataset.src}${sep}tb-retry=1`;
         return; // still loading; load/error handlers stay for retry
       }
-      // Broken preview: drop the image box, leave saved text + open link.
+      // Broken preview: drop the image box, bring saved text back
+      // (it was hidden up front for masonry height stability), leave
+      // the open link, and rebalance columns for the taller card.
+      if (job.savedText) job.savedText.hidden = false;
       const open = fillOpenButton(
         el('a', 'btn btn-sm btn-neutral open'), job.record);
       open.href = job.link.href;
       open.target = '_blank';
       open.rel = 'noopener noreferrer';
       job.link.replaceWith(open);
+      scheduleRebalance();
       done();
     });
     job.img.src = job.img.dataset.src;
@@ -349,6 +353,12 @@ function renderCard(record) {
       el('span', 'btn btn-sm btn-neutral preview-overlay'), record);
     previewLink.append(placeholder, img, overlay);
     embed.append(previewLink);
+    // A preview is expected (stored same-origin, or bundled), so hide
+    // saved text up front: the card's height is then final when the
+    // masonry layout measures it, instead of shrinking after the
+    // preview loads and leaving a gap under its column. If the
+    // preview fails, the queue shows saved text again + rebalances.
+    fallback.hidden = true;
     queuePreview(img, previewLink, record, fallback);
   }
   embed.append(fallback);
@@ -389,12 +399,96 @@ function renderCard(record) {
   return card;
 }
 
+// ---------- JS masonry ----------
+// CSS multi-column left big empty gaps under a column once preview
+// loads changed card heights. Instead: explicit column containers in
+// a flex row, each card placed into the currently shortest column by
+// measured height. Show More appends into the same columns without
+// moving existing cards; filter/search/sort re-render from scratch;
+// crossing a column-count breakpoint on resize rebalances (moving the
+// same nodes, so select listeners and loaded previews survive).
+const CARD_MIN_WIDTH = 320;
+const COLUMN_GAP = 22;
+let columnEls = [];
+let renderedCards = []; // card nodes in display order
+
+function columnCount() {
+  const width = els.grid.clientWidth || 0;
+  return Math.max(
+    1, Math.floor((width + COLUMN_GAP) / (CARD_MIN_WIDTH + COLUMN_GAP)));
+}
+
+function ensureColumns(count) {
+  if (columnEls.length === count && columnEls[0]
+      && columnEls[0].parentNode === els.grid) return;
+  columnEls = Array.from({ length: count }, () => el('div', 'masonry-col'));
+  els.grid.replaceChildren(...columnEls);
+}
+
+function placeCards(cards) {
+  const heights = columnEls.map((col) => col.offsetHeight);
+  for (const card of cards) {
+    let target = 0;
+    for (let i = 1; i < heights.length; i += 1) {
+      if (heights[i] < heights[target]) target = i;
+    }
+    columnEls[target].append(card);
+    heights[target] = columnEls[target].offsetHeight;
+  }
+}
+
+// Full rebalance: re-place every rendered card in display order.
+function layoutAll() {
+  ensureColumns(columnCount());
+  for (const col of columnEls) col.replaceChildren();
+  placeCards(renderedCards);
+}
+
+// Append a Show More batch into the existing columns; only if the
+// column count changed since (missed resize) fall back to rebalance.
+function appendCards(cards) {
+  if (!columnEls.length || columnEls.length !== columnCount()) {
+    layoutAll();
+  } else {
+    placeCards(cards);
+  }
+}
+
+let rebalanceTimer = null;
+function scheduleRebalance() {
+  clearTimeout(rebalanceTimer);
+  rebalanceTimer = setTimeout(() => {
+    if (renderedCards.length) layoutAll();
+  }, 60);
+}
+
+// Scrapbook tilt by global order (was nth-child before columns split
+// the DOM order).
+function tagCard(card, index) {
+  const nth = index + 1;
+  if (nth % 3 === 2) card.classList.add('tilt-a');
+  if (nth % 4 === 3) card.classList.add('tilt-b');
+  return card;
+}
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (renderedCards.length && columnEls.length !== columnCount()) {
+      layoutAll();
+    }
+  }, 150);
+});
+
 let lastVisible = [];
 function render() {
   renderFilters();
   lastVisible = sorted(state.records.filter((r) => matches(r, effective(r))));
   const visible = lastVisible;
-  els.grid.replaceChildren(...visible.slice(0, state.limit).map(renderCard));
+  renderedCards = visible.slice(0, state.limit)
+    .map((record, i) => tagCard(renderCard(record), i));
+  layoutAll();
   els.empty.hidden = visible.length !== 0;
   els.loadMore.hidden = visible.length <= state.limit;
   els.loadMore.textContent =
@@ -443,8 +537,12 @@ els.sort.addEventListener('change', () => {
 els.loadMore.addEventListener('click', () => {
   const start = state.limit;
   state.limit += PAGE_SIZE;
-  // Append only the new cards; existing embeds keep playing/loaded.
-  els.grid.append(...lastVisible.slice(start, state.limit).map(renderCard));
+  // Append only the new cards into the shortest columns; existing
+  // cards (and their loaded previews) don't move or reload.
+  const cards = lastVisible.slice(start, state.limit)
+    .map((record, i) => tagCard(renderCard(record), start + i));
+  renderedCards.push(...cards);
+  appendCards(cards);
   els.loadMore.hidden = lastVisible.length <= state.limit;
   els.loadMore.textContent =
     `Show more (${lastVisible.length - Math.min(state.limit, lastVisible.length)} left)`;

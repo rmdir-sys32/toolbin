@@ -132,17 +132,23 @@ button:active{transform:translateY(5px); box-shadow:0 0 0 var(--ink)}
 :focus-visible{outline:3px solid var(--ink); outline-offset:2px}
 
 /* ---------- Cards ---------- */
-/* Masonry columns: cards pack tightly under each other, no row gaps
-   from shorter cards sitting next to taller embeds. */
+/* JS masonry: app.js builds explicit .masonry-col containers and drops
+   each card into the currently shortest one. CSS multi-column balanced
+   badly (big empty gaps under a column) once preview loads changed
+   card heights, so layout is measured in JS instead. */
 .grid{
-  columns:340px; column-gap:22px;
+  display:flex; align-items:flex-start; gap:22px; margin-bottom:22px;
+}
+.masonry-col{
+  flex:1 1 0; min-width:0;
+  display:flex; flex-direction:column; gap:22px;
 }
 .card{
   --accent:var(--lilac);
   background:var(--paper); border:3px solid var(--ink); border-radius:8px;
   box-shadow:var(--shadow); padding:18px; display:flex; flex-direction:column;
   gap:11px; min-width:0; position:relative;
-  break-inside:avoid; margin:14px 0 22px;
+  margin:14px 0 0;
 }
 .card::before{ /* category color top accent */
   content:""; position:absolute; top:-3px; left:-3px; right:-3px; height:12px;
@@ -155,8 +161,10 @@ button:active{transform:translateY(5px); box-shadow:0 0 0 var(--ink)}
   border-left:2px dashed rgba(20,20,20,.25);
   border-right:2px dashed rgba(20,20,20,.25); pointer-events:none;
 }
-.card:nth-child(3n+2){transform:rotate(.35deg)}
-.card:nth-child(4n+3){transform:rotate(-.35deg)}
+/* Tilt by global card order (app.js tags tilt-a/tilt-b); nth-child no
+   longer reflects order once cards live in separate columns. */
+.card.tilt-a{transform:rotate(.35deg)}
+.card.tilt-b{transform:rotate(-.35deg)}
 .cat-0{--accent:#d9b8ff}.cat-1{--accent:#7dff8a}.cat-2{--accent:#ffb3d9}
 .cat-3{--accent:#ffd94d}.cat-4{--accent:#9adcff}.cat-5{--accent:#ffc59a}
 .cat-6{--accent:#ff9d9d}.cat-7{--accent:#a8f0d1}.cat-8{--accent:#ffe98a}

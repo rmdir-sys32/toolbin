@@ -266,6 +266,40 @@ test('stored previews + daisyUI-style open buttons + status counts', () => {
   assert.match(preview, /MICRO_PROJECTS_DATABASE_URL/);
 });
 
+test('JS masonry: explicit columns, shortest-column placement, no CSS columns', () => {
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  const styles = readFileSync(join(SITE, 'styles.css'), 'utf8');
+  // CSS multi-column (the gap bug) is gone; flex row of column containers.
+  assert.ok(!/\.grid\{[^}]*columns:/.test(styles), 'no CSS multi-column grid');
+  assert.match(styles, /\.grid\{\s*\n\s*display:flex/);
+  assert.match(styles, /\.masonry-col\{/);
+  assert.ok(!styles.includes('break-inside'), 'no column-break card rule');
+  // Column count from container width, card min width 320.
+  assert.match(app, /const CARD_MIN_WIDTH = 320;/);
+  assert.match(app, /function columnCount\(\)/);
+  assert.match(app, /els\.grid\.clientWidth/);
+  // Each card goes to the currently shortest measured column.
+  assert.match(app, /function placeCards\(cards\)/);
+  assert.match(app, /heights\[i\] < heights\[target\]/);
+  assert.match(app, /columnEls\[target\]\.append\(card\)/);
+  // Full render rebalances; Show More appends without moving existing.
+  assert.match(app, /renderedCards = visible\.slice\(0, state\.limit\)/);
+  assert.match(app, /layoutAll\(\);/);
+  assert.match(app, /renderedCards\.push\(\.\.\.cards\);\s*\n\s*appendCards\(cards\);/);
+  // Resize across a column-count breakpoint rebalances (debounced).
+  assert.match(app, /window\.addEventListener\('resize'/);
+  assert.match(app, /columnEls\.length !== columnCount\(\)/);
+  // Saved text hidden up front when a preview is expected (final card
+  // height at measure time); failure shows it again + rebalances.
+  assert.match(app, /fallback\.hidden = true;\s*\n\s*queuePreview/);
+  assert.match(app, /job\.savedText\.hidden = false;/);
+  assert.match(app, /scheduleRebalance\(\);/);
+  // Tilt follows global order, not nth-child within a column.
+  assert.match(app, /function tagCard\(card, index\)/);
+  assert.match(styles, /\.card\.tilt-a\{/);
+  assert.match(styles, /\.card\.tilt-b\{/);
+});
+
 test('saved text hidden once preview loads, kept in data + search', () => {
   const app = readFileSync(join(SITE, 'app.js'), 'utf8');
   // Card passes its saved-text element into the preview queue...
@@ -273,8 +307,8 @@ test('saved text hidden once preview loads, kept in data + search', () => {
   // ...and a successful preview load hides it (About/summary stays).
   assert.match(app, /job\.savedText\.hidden = true/);
   assert.match(app, /record\.summary\) card\.append\(el\('div', 'summary'/);
-  // Failure path leaves saved text visible as fallback.
-  assert.match(app, /Broken preview: drop the image box, leave saved text/);
+  // Failure path brings saved text back as fallback.
+  assert.match(app, /Broken preview: drop the image box, bring saved text back/);
   // Text remains in the record and searchable; only UI hides it.
   assert.match(app, /record\.text, record\.summary/);
   assert.match(app, /fallback\.append\(document\.createTextNode\(record\.text/);
