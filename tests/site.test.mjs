@@ -223,11 +223,13 @@ test('no footer explanation box (removed by owner choice)', () => {
   assert.ok(!index.includes('live in this one dashboard'));
 });
 
-test('10 at a time + service worker preview cache', () => {
+test('column-multiple page size + service worker preview cache', () => {
   const app = readFileSync(join(SITE, 'app.js'), 'utf8');
   const middleware = readFileSync(join(SITE, 'middleware.js'), 'utf8');
-  assert.match(app, /const PAGE_SIZE = 10;/);
-  assert.match(app, /limit: 10,/);
+  assert.match(app, /function pageSize\(\) \{\s+return columnCount\(\) >= 3 \? 12 : 10;/);
+  assert.match(app, /limit: null,/);
+  assert.match(app, /state\.limit \+= pageSize\(\);/);
+  assert.match(app, /Math\.ceil\(shown \/ size\) \* size/);
   assert.match(app, /queuePreview/);
   assert.match(app, /previewsLoading < 3/);
   assert.match(app, /preview-placeholder/);
@@ -294,7 +296,7 @@ test('JS masonry: explicit columns, optimized balancing, no CSS columns', () => 
   assert.match(app, /renderedCards\.push\(\.\.\.cards\);\s*\n\s*appendCards\(cards\);/);
   // Resize across a column-count breakpoint rebalances (debounced).
   assert.match(app, /window\.addEventListener\('resize'/);
-  assert.match(app, /columnEls\.length !== columnCount\(\)/);
+  assert.match(app, /columnEls\.length === columnCount\(\)\) return;/);
   // Saved text hidden up front when a preview is expected (final card
   // height at measure time); failure shows it again + rebalances.
   assert.match(app, /fallback\.hidden = true;\s*\n\s*queuePreview/);

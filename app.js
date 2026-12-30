@@ -36,10 +36,17 @@ const state = {
   platform: '',
   action: '',
   sort: 'newest',
-  limit: 10,
+  limit: null, // set from pageSize() on first render
   previews: {},
 };
-const PAGE_SIZE = 10;
+// Page size must be a multiple of the column count. Real cards are
+// uniformly tall, so 10 cards in 3 columns (4/3/3) leaves the
+// 4-card column a whole card taller at the bottom no matter how
+// assignment is optimized. 12 on desktop (4 per column), 10 on
+// tablet (5 per column) and mobile (single column).
+function pageSize() {
+  return columnCount() >= 3 ? 12 : 10;
+}
 
 const els = {
   status: document.getElementById('status'),
@@ -221,7 +228,7 @@ function labelledSelect(labelText, options, value, onChange) {
 }
 
 // Preview images load gently: max 3 at a time, only for rendered cards
-// (first 10, then each Show More batch). The service worker caches each
+// (first page, then each Show More batch). The service worker caches each
 // fetched preview in Cache Storage, so repeats don't refetch.
 const previewQueue = [];
 let previewsLoading = 0;
@@ -408,7 +415,7 @@ function renderCard(record) {
 // of an already-full column. So placement is now an optimization:
 // measure every card, then choose the column assignment that
 // minimizes column-height imbalance — exact branch-and-bound for
-// <=26 cards (initial 10, Show More 20, most filters), LPT +
+// <=26 cards (initial 12, Show More 24, most filters), LPT +
 // move/swap local search beyond that. All measuring and moving
 // happens synchronously in the render task, before paint, so there
 // is no visible reshuffle. Show More re-optimizes the whole set but
@@ -670,7 +677,16 @@ let resizeTimer = null;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (renderedCards.length && columnEls.length !== columnCount()) {
+    if (!renderedCards.length || columnEls.length === columnCount()) return;
+    // Breakpoint crossed: round the limit up to a multiple of the
+    // new page size so columns stay even, never hiding loaded cards.
+    const size = pageSize();
+    const shown = Math.min(state.limit, lastVisible.length);
+    const adjusted = Math.ceil(shown / size) * size;
+    if (adjusted !== state.limit) {
+      state.limit = adjusted;
+      render();
+    } else {
       layoutAll();
     }
   }, 150);
@@ -678,6 +694,7 @@ window.addEventListener('resize', () => {
 
 let lastVisible = [];
 function render() {
+  if (!state.limit) state.limit = pageSize();
   renderFilters();
   lastVisible = sorted(state.records.filter((r) => matches(r, effective(r))));
   const visible = lastVisible;
@@ -706,32 +723,32 @@ function updateStatus(visible = lastVisible) {
 
 els.search.addEventListener('input', () => {
   state.query = els.search.value.trim();
-  state.limit = PAGE_SIZE;
+  state.limit = pageSize();
   render();
 });
 els.categoryFilter.addEventListener('change', () => {
   state.category = els.categoryFilter.value;
-  state.limit = PAGE_SIZE;
+  state.limit = pageSize();
   render();
 });
 els.platformFilter.addEventListener('change', () => {
   state.platform = els.platformFilter.value;
-  state.limit = PAGE_SIZE;
+  state.limit = pageSize();
   render();
 });
 els.actionFilter.addEventListener('change', () => {
   state.action = els.actionFilter.value;
-  state.limit = PAGE_SIZE;
+  state.limit = pageSize();
   render();
 });
 els.sort.addEventListener('change', () => {
   state.sort = els.sort.value;
-  state.limit = PAGE_SIZE;
+  state.limit = pageSize();
   render();
 });
 els.loadMore.addEventListener('click', () => {
   const start = state.limit;
-  state.limit += PAGE_SIZE;
+  state.limit += pageSize();
   // Append the new batch and re-optimize column balance; existing
   // cards move only if the bottom gap needs it (move penalty), and
   // moving a node never reloads its preview.
