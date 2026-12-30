@@ -261,3 +261,36 @@ button:active{transform:translateY(5px); box-shadow:0 0 0 var(--ink)}
   *, *::before, *::after{transition:none !important; animation:none !important}
   .card, .action-badge{transform:none}
 }
+
+/* daisyUI 5 button design tokens, implemented locally (no Tailwind/CDN,
+   CSP stays tight): .btn + .btn-sm + .btn-neutral semantic colors. */
+:root{
+  --color-neutral:#141414; --color-neutral-content:#fffaf0;
+  --color-base-100:#f6efdd; --color-base-content:#141414;
+  --radius-field:.5rem; --border:2.5px;
+}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:.45rem;
+  font:inherit; font-weight:800; line-height:1; text-decoration:none;
+  border:var(--border) solid var(--ink); border-radius:999px;
+  cursor:pointer; user-select:none; white-space:nowrap;
+  transition:transform .12s ease, box-shadow .12s ease, background .12s ease;
+}
+.btn-sm{min-height:2rem; padding:.35rem .85rem; font-size:.85rem}
+.btn-neutral{background:var(--color-neutral); color:var(--color-neutral-content)}
+.btn .btn-icon{display:inline-flex; width:1em; height:1em; flex:none}
+.btn .btn-icon svg{width:100%; height:100%; fill:currentColor}
+.btn .btn-arrow{font-weight:900}
+.btn:hover{transform:translateY(-1px); box-shadow:0 3px 0 var(--ink)}
+.btn:active{transform:translateY(1px); box-shadow:0 0 0 var(--ink)}
+.btn:focus-visible{outline:3px solid var(--sky); outline-offset:2px}
+/* Overlay pill: bottom-left, small, never covers the preview subject. */
+.preview-overlay{
+  position:absolute; left:10px; bottom:10px; top:auto;
+  transform:none; border-color:#fff;
+  box-shadow:0 2px 0 rgba(20,20,20,.55);
+}
+.preview:hover .preview-overlay{transform:translateY(-1px)}
+.preview:focus-visible{outline:3px solid var(--sky); outline-offset:2px}
+/* Text-only card open button: full-width, consistent size. */
+a.open.btn{display:flex; width:100%; margin-top:2px}

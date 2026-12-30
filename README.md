@@ -7,18 +7,29 @@ posts — every tool, reel and bookmark worth keeping, tossed in one bin.
 
 ## How it works
 
-- **Data:** a public Google Sheet ("Toolbin") is the live source. The
-  browser fetches `/api/posts`, a same-origin Vercel function that proxies
-  the sheet CSV server-side (browser-direct sheet fetches break for
-  signed-in Google users) with a 60s CDN cache, so appending a row makes
-  a new card appear on refresh — no redeploy. The bundled
-  `data/bookmarks.json` (80 records: 63 X + 17 Instagram) is only a
-  fallback if the sheet fetch fails. Sheet columns:
+- **Data:** Neon project **"Micro Projects"** (one schema per
+  micro-project), table `toolbin.posts`, is the live source since
+  2026-12-30. The browser fetches `/api/posts`, a same-origin Vercel
+  function that queries Neon server-side (HTTP SQL endpoint, connection
+  string in the `MICRO_PROJECTS_DATABASE_URL` Vercel env var, never
+  committed) and returns CSV with a 60s CDN cache, so inserting a row
+  makes a new card appear on refresh — no redeploy. The old Google Sheet
+  ("Toolbin") is backup only: `/api/posts` falls back to it if Neon is
+  unreachable (`X-Toolbin-Source` header says which served), and the
+  bundled `data/bookmarks.json` is the last-resort fallback. Columns:
   `platform,id,url,author_handle,author_name,posted_at,text,summary,category,tags,action,media,links,added_at,preview_url`
-  (tags/media/links pipe-joined, category one of a fixed set of 10).
-- **Static previews:** cards show a cached preview thumbnail (link only,
-  streamed from X's CDN) plus the saved text. The thumbnail URL lives in
-  the sheet's `preview_url` column, with `data/previews.json` as fallback.
+  (tags/media/links are `text[]` in Neon, pipe-joined in CSV; category
+  one of a fixed set of 10; primary key `(platform,id)`, unique `url`).
+- **Static previews:** cards show a cached preview thumbnail plus the
+  saved text. Thumbnails themselves are stored (owner-approved
+  2026-12-30, thumbnails only, never full media) in Neon
+  `toolbin.previews` — resized to max width 640, JPEG q70 (~30 KB avg,
+  70 previews ≈ 2.1 MB total) — and served same-origin by
+  `/api/preview?platform=&id=` with immutable cache headers. The source
+  thumbnail URL stays in `toolbin.posts.preview_url` for re-fetch, with
+  `data/previews.json` as bundled fallback. Open buttons use daisyUI 5
+  button design tokens (`btn btn-sm btn-neutral`) implemented in local
+  CSS — no Tailwind/CDN, CSP stays tight.
   **Clicking a preview opens the original post on X/Instagram in a new
   tab** — the site never loads embeds or media in real time, and no media
   files are downloaded or stored.
@@ -34,25 +45,30 @@ posts — every tool, reel and bookmark worth keeping, tossed in one bin.
 
 ## Adding a post (no redeploy)
 
-Append one row to the Toolbin Google Sheet. For X posts, cache the
-preview thumbnail at add-time so the card is static from the start:
+Insert one row into `toolbin.posts`, then store its preview thumbnail.
+For X posts, get the thumbnail URL at add-time:
 
 ```bash
 python3 scripts/cache-previews.py --for-url "https://x.com/<handle>/status/<id>"
-# prints the pbs.twimg.com thumbnail URL (metadata only, via fxtwitter)
+# prints the thumbnail URL (metadata only, via fxtwitter / og:image)
+
+# insert the post (JSON on stdin; tags/media/links as arrays)
+echo '{"platform":"x","id":"<id>","url":"https://x.com/<handle>/status/<id>",
+  "author_handle":"@<handle>","author_name":"<name>","text":"...","summary":"...",
+  "category":"<one of 10>","tags":["..."],"action":"Read","media":[],"links":[],
+  "preview_url":"<thumbnail url from above>"}' \
+  | python3 scripts/add-post.py --uri-file /tmp/micro-uri.txt
+
+# fetch + resize + store the thumbnail itself in toolbin.previews
+python3 scripts/store-previews.py --uri-file /tmp/micro-uri.txt --platform x --id <id>
 ```
 
-Put that URL in the row's `preview_url` column (last column) in the same
-append. Instagram blocks unauthenticated thumbnail fetches, so Instagram
-rows with no resolvable thumbnail leave `preview_url` blank and show saved text + an "Open on
-Instagram" link. Text-only/deleted X posts also stay blank.
-
-To backfill any sheet rows missing `preview_url`:
-
-```bash
-python3 scripts/cache-previews.py --sheet   # fills the sheet column
-python3 scripts/cache-previews.py           # refreshes data/previews.json
-```
+Get `/tmp/micro-uri.txt` (chmod 600, never print/commit it) via the Neon
+connector helper `neon_api.py connuri --project fancy-leaf-41277665
+--branch-id br-dry-union-bon024kc --role neondb_owner --pooled`.
+Posts with no resolvable thumbnail leave `preview_url` blank and show
+saved text + an open button. `store-previews.py` with no `--id` backfills
+every missing preview.
 
 ## Files
 
@@ -60,19 +76,24 @@ python3 scripts/cache-previews.py           # refreshes data/previews.json
 |---|---|
 | `index.html`, `app.js`, `styles.css` | The explorer shell and logic. |
 | `middleware.js` | Vercel Routing Middleware: security headers + CSP (no embeds: `frame-src 'none'`). Legacy auth paths redirect to `/`. |
-| `api/posts.js` | Same-origin proxy of the Google Sheet CSV (60s cache); the frontend's only data request. |
+| `api/posts.js` | Queries Neon `toolbin.posts`, returns CSV (60s cache); Google Sheet backup fallback. |
+| `api/preview.js` | Serves stored preview JPEGs from Neon `toolbin.previews` (immutable cache). |
 | `api/media.js` | Legacy same-origin X media-metadata helper (no longer called by the frontend). |
 | `data/bookmarks.json` | Fallback snapshot (80 records). |
 | `data/previews.json` | Fallback cached preview thumbnail links per X post id. |
 | `robots.txt`, `sitemap.xml` | Indexing allowed; single-URL sitemap. |
 | `vercel.json` | Defense-in-depth response headers. |
-| `scripts/cache-previews.py` | Preview thumbnail caching (`--for-url`, `--sheet`, default refresh). |
+| `scripts/cache-previews.py` | Preview thumbnail URL lookup (`--for-url`). |
+| `scripts/add-post.py` | Insert/upsert one post into Neon `toolbin.posts`. |
+| `scripts/store-previews.py` | Fetch, resize (640px JPEG q70) and store thumbnails in `toolbin.previews`. |
 | `scripts/sync-data.py` | Rebuild the fallback snapshot from source datasets. |
 | `tests/` | Local verification suite (`npm test`), not deployed. |
 
 ## Develop / deploy
 
-Static site, framework preset **Other**, no build command, no env vars.
+Static site, framework preset **Other**, no build command. One env var:
+`MICRO_PROJECTS_DATABASE_URL` (Neon pooled connection string, set in
+Vercel project settings only).
 
 ```bash
 npm test
@@ -81,4 +102,5 @@ node --check middleware.js && node --check app.js
 ```
 
 Verify live: `/` 200 with canonical/OG/JSON-LD and no `noindex`,
-`/robots.txt` allows crawling, `/sitemap.xml` 200, 80 records load.
+`/robots.txt` allows crawling, `/sitemap.xml` 200, `/api/posts` returns
+100 records with `X-Toolbin-Source: neon`, previews load from `/api/preview`.

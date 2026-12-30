@@ -2,7 +2,7 @@
 // thumbnail is held in the browser Cache Storage and repeat visits /
 // Show More revisits don't refetch it. Everything else (HTML, app.js,
 // /api/posts) is network-only here, so data and code never go stale.
-const CACHE = 'toolbin-previews-v1';
+const CACHE = 'toolbin-previews-v2';
 const MAX_ENTRIES = 300;
 
 self.addEventListener('install', (event) => {
@@ -28,7 +28,10 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || request.destination !== 'image') return;
   const url = new URL(request.url);
-  if (url.origin === self.location.origin) return; // own assets: network
+  // Same-origin stored previews (/api/preview) cache-first; other own
+  // assets stay network so code/data never go stale.
+  if (url.origin === self.location.origin &&
+      !url.pathname.startsWith('/api/preview')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(request, { ignoreSearch: false });

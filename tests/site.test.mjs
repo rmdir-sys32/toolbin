@@ -123,7 +123,7 @@ test('live data: /api/posts same-origin proxy first, bundled JSON fallback', () 
   assert.ok(!app.includes('gviz'), 'no browser-direct gviz fetch');
   assert.match(app, /fetchWithTimeout\('\/api\/posts'/);
   assert.match(app, /function parseCsv/);
-  assert.match(app, /sheetRowsToRecords\(parseCsv\(text\)\)/);
+  assert.match(app, /csvRowsToRecords\(parseCsv\(text\)\)/);
   // Fallback snapshot fetch exists and comes after the proxy attempt.
   assert.ok(app.indexOf("'/api/posts'") < app.indexOf("'/data/bookmarks.json'"));
   // Load errors and render errors are reported distinctly.
@@ -180,7 +180,7 @@ test('site tree has no stray data files outside data/', () => {
   walk(SITE);
 });
 
-test('static cached previews: sheet preview_url first, click opens original, no embeds', () => {
+test('static cached previews: database preview_url first, click opens original, no embeds', () => {
   const previews = JSON.parse(readFileSync(join(SITE, 'data', 'previews.json'), 'utf8'));
   const records = JSON.parse(readFileSync(join(SITE, 'data', 'bookmarks.json'), 'utf8'));
   const xIds = new Set(records.filter((r) => r.platform === 'x').map((r) => String(r.id)));
@@ -233,8 +233,35 @@ test('10 at a time + service worker preview cache', () => {
   assert.match(app, /preview-placeholder/);
   assert.match(app, /serviceWorker\.register\('\/sw\.js'\)/);
   const sw = readFileSync(join(SITE, 'sw.js'), 'utf8');
-  assert.match(sw, /toolbin-previews-v1/);
+  assert.match(sw, /toolbin-previews-v2/);
+  assert.match(sw, /\/api\/preview/);
   assert.match(sw, /destination !== 'image'/);
   assert.match(sw, /cache\.match/);
   assert.match(middleware, /worker-src 'self'/);
+});
+
+test('stored previews + daisyUI-style open buttons + status counts', () => {
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  const styles = readFileSync(join(SITE, 'styles.css'), 'utf8');
+  // Stored Neon preview served same-origin, not hotlinked CDN.
+  assert.match(app, /\/api\/preview\?platform=/);
+  // Queue must not drop jobs for cards not yet in the DOM (the
+  // "Loading preview…" forever bug).
+  assert.ok(!app.includes('job.img.isConnected'));
+  // Web platform preserved, counted, filterable.
+  assert.match(app, /\['instagram','web'\]\.includes\(raw\.platform\)/);
+  assert.match(app, /Web \(\$\{platformCounts\.web\}\)/);
+  // Status updates after Show More.
+  assert.match(app, /function updateStatus/);
+  assert.match(app, /updateStatus\(\);\n\}\);/);
+  // daisyUI btn tokens implemented locally, no CDN.
+  assert.match(app, /btn btn-sm btn-neutral/);
+  assert.match(app, /Open link/);
+  assert.match(styles, /\.btn-neutral\{/);
+  assert.match(styles, /\.btn:focus-visible/);
+  assert.ok(!app.includes('cdn.jsdelivr') && !styles.includes('@import'));
+  const preview = readFileSync(join(SITE, 'api', 'preview.js'), 'utf8');
+  assert.match(preview, /toolbin\.previews/);
+  assert.match(preview, /immutable/);
+  assert.match(preview, /MICRO_PROJECTS_DATABASE_URL/);
 });

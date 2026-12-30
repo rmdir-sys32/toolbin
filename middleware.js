@@ -52,9 +52,10 @@ const LEGACY_AUTH_PATHS = new Set([
 
 export default function middleware(request) {
   const { pathname } = new URL(request.url);
-  if (pathname === '/api/posts') {
+  if (pathname === '/api/posts' || pathname === '/api/preview') {
     // The function sets Cache-Control itself (public, s-maxage=60) so the
-    // sheet proxy is CDN-cached; every other header still applies.
+    // data/preview endpoints set Cache-Control themselves (CDN/immutable);
+    // every other header still applies.
     const { 'Cache-Control': _ignored, ...headers } = SECURITY_HEADERS;
     return next({ headers });
   }

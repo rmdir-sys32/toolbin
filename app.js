@@ -2,13 +2,13 @@
 
 // Toolbin (public deployment): X bookmarks and Instagram saved posts
 // in one dashboard.
-// Live data source: the public Toolbin Google Sheet, proxied same-origin
-// via /api/posts (browser-direct sheet fetches break for signed-in Google
-// users), so new rows appear on refresh with no redeploy. The bundled
+// Live data source: Neon "Micro Projects" table toolbin.posts, queried
+// server-side by /api/posts (Google Sheet kept as backup only), so new
+// rows appear on refresh with no redeploy. The bundled
 // data/bookmarks.json snapshot is only a fallback if the proxy fails.
 // This bundle contains NO saved-post data.
 // Cards show a static cached preview thumbnail (record.preview_url from
-// the sheet, else bundled data/previews.json) plus saved text. Clicking a
+// the database, else bundled data/previews.json) plus saved text. Clicking a
 // preview opens the original post on X/Instagram in a new tab; this site
 // never loads embeds or media in real time. Media files are never
 // downloaded or stored here; thumbnails stream from the platform CDN.
@@ -169,7 +169,7 @@ function sorted(records) {
 // for categories). Selection is preserved across re-renders.
 function renderFilters() {
   const categoryCounts = new Map(CATEGORIES.map((c) => [c, 0]));
-  const platformCounts = { x: 0, instagram: 0 };
+  const platformCounts = { x: 0, instagram: 0, web: 0 };
   for (const record of state.records) {
     const category = effective(record).category;
     if (categoryCounts.has(category)) {
@@ -200,6 +200,7 @@ function renderFilters() {
       ['', `All platforms (${state.records.length})`],
       ['x', `X (${platformCounts.x})`],
       ['instagram', `Instagram (${platformCounts.instagram})`],
+      ['web', `Web (${platformCounts.web})`],
     ],
     state.platform,
   );
@@ -231,9 +232,18 @@ function queuePreview(img, link, record) {
 function pumpPreviewQueue() {
   while (previewsLoading < 3 && previewQueue.length) {
     const job = previewQueue.shift();
-    if (!job.img.isConnected) continue;
     previewsLoading += 1;
-    const done = () => { previewsLoading -= 1; pumpPreviewQueue(); };
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(job.timer);
+      previewsLoading -= 1;
+      pumpPreviewQueue();
+    };
+    job.timer = setTimeout(() => {
+      job.img.dispatchEvent(new Event('error'));
+    }, 15000);
     job.img.addEventListener('load', () => {
       job.link.classList.add('preview-loaded');
       done();
@@ -246,7 +256,8 @@ function pumpPreviewQueue() {
         return; // still loading; load/error handlers stay for retry
       }
       // Broken preview: drop the image box, leave saved text + open link.
-      const open = el('a', 'open', `Open on ${platformLabel(job.record)} \u2197`);
+      const open = fillOpenButton(
+        el('a', 'btn btn-sm btn-neutral open'), job.record);
       open.href = job.link.href;
       open.target = '_blank';
       open.rel = 'noopener noreferrer';
@@ -255,6 +266,23 @@ function pumpPreviewQueue() {
     });
     job.img.src = job.img.dataset.src;
   }
+}
+
+const PLATFORM_ICONS = {
+  x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c3.2 0 3.6 0 4.9.1 3.3.1 4.8 1.7 4.9 4.9.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 3.2-1.7 4.8-4.9 4.9-1.3.1-1.6.1-4.9.1s-3.6 0-4.8-.1c-3.3-.1-4.8-1.7-4.9-4.9C2.2 15.6 2.2 15.2 2.2 12s0-3.6.1-4.8C2.4 4 4 2.4 7.2 2.3 8.4 2.2 8.8 2.2 12 2.2zM12 0C8.7 0 8.3 0 7.1.1 2.7.3.3 2.7.1 7.1 0 8.3 0 8.7 0 12s0 3.7.1 4.9c.2 4.4 2.6 6.8 7 7 1.2.1 1.6.1 4.9.1s3.7 0 4.9-.1c4.4-.2 6.8-2.6 7-7 .1-1.2.1-1.6.1-4.9s0-3.7-.1-4.9c-.2-4.4-2.6-6.8-7-7C15.7 0 15.3 0 12 0zm0 5.9A6.1 6.1 0 1 0 18.1 12 6.1 6.1 0 0 0 12 5.9zm0 10.1A4 4 0 1 1 16 12a4 4 0 0 1-4 4zm7.9-10.4a1.4 1.4 0 1 1-2.9 0 1.4 1.4 0 0 1 2.9 0z"/></svg>',
+  web: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.6l-9.8 9.8 1.4 1.4L19 6.4V10h2V3h-7z"/></svg>',
+};
+function openLabel(record) {
+  const p = platformOf(record);
+  return p === 'web' ? 'Open link' : `Open on ${platformLabel(record)}`;
+}
+function fillOpenButton(node, record) {
+  const icon = el('span', 'btn-icon');
+  icon.innerHTML = PLATFORM_ICONS[platformOf(record)];
+  node.append(icon, document.createTextNode(openLabel(record)),
+    el('span', 'btn-arrow', '\u2197'));
+  return node;
 }
 
 function renderCard(record) {
@@ -289,14 +317,15 @@ function renderCard(record) {
   const fallback = el('div', 'fallback');
   fallback.append(el('span', 'note', 'Saved text:'));
   fallback.append(document.createTextNode(record.text || ''));
-  // Static cached preview: sheet preview_url first, bundled previews.json
+  // Static cached preview: database preview_url first, bundled previews.json
   // fallback. Clicking opens the original post in a new tab; no embed or
   // media is ever loaded on this site.
   const bundled = platformOf(record) === 'x'
     ? state.previews[String(record.id)] : null;
   const isHttps = (u) => /^https:\/\//.test(u || '');
   const previewUrl = isHttps(record.preview_url)
-    ? record.preview_url
+    ? `/api/preview?platform=${encodeURIComponent(platformOf(record))}` +
+      `&id=${encodeURIComponent(record.id)}`
     : (bundled && isHttps(bundled.thumbnail) ? bundled.thumbnail : '');
   const postUrl = safePostUrl(record);
   if (previewUrl && postUrl) {
@@ -311,8 +340,8 @@ function renderCard(record) {
     img.dataset.src = previewUrl;
     img.alt = 'Post preview';
     const placeholder = el('span', 'preview-placeholder', 'Loading preview…');
-    const overlay = el('span', 'preview-overlay',
-      `Open on ${platformLabel(record)} ↗`);
+    const overlay = fillOpenButton(
+      el('span', 'btn btn-sm btn-neutral preview-overlay'), record);
     previewLink.append(placeholder, img, overlay);
     embed.append(previewLink);
     queuePreview(img, previewLink, record);
@@ -345,7 +374,8 @@ function renderCard(record) {
 
   const url = safePostUrl(record);
   if (url && !previewUrl) {
-    const link = el('a', 'open', `Open on ${platformLabel(record)} ↗`);
+    const link = fillOpenButton(
+      el('a', 'btn btn-sm btn-neutral open'), record);
     link.href = url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -364,9 +394,13 @@ function render() {
   els.loadMore.hidden = visible.length <= state.limit;
   els.loadMore.textContent =
     `Show more (${visible.length - Math.min(state.limit, visible.length)} left)`;
+  updateStatus(visible);
+}
+
+function updateStatus(visible = lastVisible) {
   const xCount = state.records.filter((r) => platformOf(r) === 'x').length;
   const igCount = state.records.filter((r) => platformOf(r) === 'instagram').length;
-  const webCount = state.records.length - xCount - igCount;
+  const webCount = state.records.filter((r) => platformOf(r) === 'web').length;
   els.status.textContent =
     `${state.records.length} saved · ${xCount} X · ${igCount} Instagram` +
     (webCount ? ` · ${webCount} Web` : '') +
@@ -409,12 +443,13 @@ els.loadMore.addEventListener('click', () => {
   els.loadMore.hidden = lastVisible.length <= state.limit;
   els.loadMore.textContent =
     `Show more (${lastVisible.length - Math.min(state.limit, lastVisible.length)} left)`;
+  updateStatus();
 });
 
 // ---------- Data loading: /api/posts proxy, bundled fallback ----------
 
 // Minimal RFC 4180 CSV parser: quoted fields, embedded commas/newlines,
-// doubled quotes. Enough for the sheet, no library needed.
+// doubled quotes. Enough for our CSV, no library needed.
 function parseCsv(text) {
   const rows = [];
   let row = [];
@@ -443,7 +478,7 @@ function splitList(value) {
   return String(value || '').split('|').map((s) => s.trim()).filter(Boolean);
 }
 
-function sheetRowsToRecords(rows) {
+function csvRowsToRecords(rows) {
   const headers = rows[0].map((h) => h.trim());
   const seen = new Set();
   const records = [];
@@ -455,7 +490,7 @@ function sheetRowsToRecords(rows) {
     if (seen.has(key)) continue;
     seen.add(key);
     records.push({
-      platform: raw.platform === 'instagram' ? 'instagram' : 'x',
+      platform: ['instagram','web'].includes(raw.platform) ? raw.platform : 'x',
       id: raw.id,
       url: raw.url,
       author_handle: raw.author_handle,
@@ -471,7 +506,7 @@ function sheetRowsToRecords(rows) {
       preview_url: raw.preview_url || '',
       extracted_at: raw.added_at,
       added_at: raw.added_at,
-      batch: 'google-sheet',
+      batch: 'neon',
     });
   }
   return records;
@@ -490,8 +525,8 @@ async function fetchWithTimeout(url, options = {}, ms = 10000) {
 }
 
 async function loadRecords() {
-  // 1) Same-origin proxy of the Google Sheet (api/posts.js). No browser
-  // Google session, CORS, or CSP allowance for Google hosts involved.
+  // 1) Same-origin endpoint backed by Neon (api/posts.js). No browser
+  // database/Google session, CORS, or extra CSP allowance involved.
   try {
     const response = await fetchWithTimeout('/api/posts', {
       credentials: 'same-origin',
@@ -499,12 +534,12 @@ async function loadRecords() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
     if (/^\s*</.test(text)) throw new Error('Proxy returned HTML, not CSV');
-    const records = sheetRowsToRecords(parseCsv(text));
+    const records = csvRowsToRecords(parseCsv(text));
     if (!records.length) throw new Error('Proxy returned no rows');
     return records;
   } catch (proxyError) {
-    // 2) Bundled snapshot must save the page if the proxy/sheet fails.
-    console.warn('Sheet proxy load failed, using bundled snapshot:', proxyError);
+    // 2) Bundled snapshot must save the page if the endpoint fails.
+    console.warn('Posts endpoint load failed, using bundled snapshot:', proxyError);
     let lastError = proxyError;
     for (const path of ['/data/bookmarks.json', 'data/bookmarks.json']) {
       try {
