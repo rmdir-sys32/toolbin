@@ -333,3 +333,27 @@ test('saved text hidden once preview loads, kept in data + search', () => {
   assert.match(app, /record\.text, record\.summary/);
   assert.match(app, /fallback\.append\(document\.createTextNode\(record\.text/);
 });
+
+test('random pick respects current filters, no immediate repeat', () => {
+  const index = readFileSync(join(SITE, 'index.html'), 'utf8');
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  assert.match(index, /id="randomBtn"[^>]*class="random-btn"/);
+  assert.match(index, /Surprise me/);
+  assert.match(index, /<dialog id="spotlight"/);
+  assert.match(index, /id="spotlightAgain"[^>]*>Pick another/);
+  // Draws from lastVisible = search+category+platform+action filtered set.
+  assert.match(app, /function pickRandom\(\)/);
+  assert.match(app, /let pool = lastVisible;/);
+  assert.match(app, /pool\.filter\(\(r\) => keyOf\(r\) !== lastPickKey\)/);
+  assert.match(app, /els\.randomBtn\.disabled = visible\.length === 0;/);
+  assert.match(app, /els\.spotlight\.showModal\(\)/);
+});
+
+test('SEO basics: robots meta, analytics script, descriptive alt', () => {
+  const index = readFileSync(join(SITE, 'index.html'), 'utf8');
+  const app = readFileSync(join(SITE, 'app.js'), 'utf8');
+  assert.match(index, /<meta name="robots" content="index, follow">/);
+  assert.match(index, /<html lang="en">/);
+  assert.match(index, /src="\/_vercel\/insights\/script\.js"/);
+  assert.match(app, /img\.alt = `Preview of saved post by/);
+});

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#c9a7eb">
+<meta name="robots" content="index, follow">
 <title>Toolbin — Saved X &amp; Instagram Posts, Categorized</title>
 <meta name="description" content="Toolbin: searchable, categorized saved X bookmarks and Instagram posts — AI agents, coding tools, design, jobs and more, with summaries and previews.">
 <link rel="canonical" href="https://tool-bin.vercel.app/">
@@ -77,6 +78,10 @@
       <option>Share</option>
       <option>Archive</option>
     </select>
+    <button id="randomBtn" type="button" class="random-btn" title="Pick a random post from the current filters">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="8.2" cy="8.2" r="1.9" fill="currentColor"/><circle cx="15.8" cy="8.2" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="8.2" cy="15.8" r="1.9" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.9" fill="currentColor"/></svg>
+      Surprise me
+    </button>
     <select id="sort" aria-label="Sort">
       <option value="newest">Newest first</option>
       <option value="oldest">Oldest first</option>
@@ -88,6 +93,18 @@
   <p class="empty" id="empty" hidden>No saved posts match. Try clearing the search or filters.</p>
   <section class="grid" id="grid" aria-live="polite"></section>
   <button id="loadMore" type="button" hidden>Show more</button>
+
+  <dialog id="spotlight" class="spotlight" aria-labelledby="spotlightTitle">
+    <div class="spotlight-head">
+      <h2 id="spotlightTitle">Try this one</h2>
+      <button id="spotlightClose" type="button" aria-label="Close random pick">&times;</button>
+    </div>
+    <p class="spotlight-note" id="spotlightNote"></p>
+    <div id="spotlightCard"></div>
+    <div class="spotlight-actions">
+      <button id="spotlightAgain" type="button">Pick another</button>
+    </div>
+  </dialog>
 
 </main>
 

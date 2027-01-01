@@ -310,3 +310,23 @@ button:active{transform:translateY(5px); box-shadow:0 0 0 var(--ink)}
 .preview:focus-visible{outline:3px solid var(--sky); outline-offset:2px}
 /* Text-only card open button: full-width, consistent size. */
 a.open.btn{display:flex; width:100%; margin-top:2px}
+
+/* ---------- Random pick ---------- */
+.random-btn{
+  display:inline-flex; align-items:center; gap:8px;
+  background:var(--green); white-space:nowrap;
+}
+.random-btn:disabled{opacity:.45; cursor:not-allowed; transform:none; box-shadow:0 5px 0 var(--ink)}
+.spotlight{
+  width:min(460px, calc(100vw - 32px)); max-height:calc(100dvh - 40px);
+  overflow:auto; padding:18px; background:var(--paper); color:var(--ink);
+  border:3px solid var(--ink); border-radius:10px; box-shadow:var(--shadow);
+}
+.spotlight::backdrop{background:rgba(20,20,20,.55)}
+.spotlight-head{display:flex; align-items:center; justify-content:space-between; gap:12px}
+.spotlight-head h2{margin:0; font-size:24px; font-weight:900; letter-spacing:-.02em}
+.spotlight-head button{padding:2px 13px; min-height:40px; font-size:22px; line-height:1}
+.spotlight-note{margin:6px 0 14px; font-weight:700; color:var(--muted); font-size:13.5px}
+.spotlight .card{margin:0}
+.spotlight-actions{display:flex; justify-content:center; margin-top:16px}
+.spotlight-actions button{background:var(--green)}

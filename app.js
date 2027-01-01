@@ -58,6 +58,12 @@ const els = {
   grid: document.getElementById('grid'),
   empty: document.getElementById('empty'),
   loadMore: document.getElementById('loadMore'),
+  randomBtn: document.getElementById('randomBtn'),
+  spotlight: document.getElementById('spotlight'),
+  spotlightCard: document.getElementById('spotlightCard'),
+  spotlightNote: document.getElementById('spotlightNote'),
+  spotlightAgain: document.getElementById('spotlightAgain'),
+  spotlightClose: document.getElementById('spotlightClose'),
 };
 
 function el(tag, className, text) {
@@ -354,7 +360,7 @@ function renderCard(record) {
     img.loading = 'eager';
     img.decoding = 'async';
     img.dataset.src = previewUrl;
-    img.alt = 'Post preview';
+    img.alt = `Preview of saved post by ${record.author_name || record.author_handle || 'unknown author'}`;
     const placeholder = el('span', 'preview-placeholder', 'Loading preview…');
     const overlay = fillOpenButton(
       el('span', 'btn btn-sm btn-neutral preview-overlay'), record);
@@ -702,6 +708,7 @@ function render() {
     .map((record, i) => tagCard(renderCard(record), i));
   layoutAll();
   els.empty.hidden = visible.length !== 0;
+  els.randomBtn.disabled = visible.length === 0;
   els.loadMore.hidden = visible.length <= state.limit;
   els.loadMore.textContent =
     `Show more (${visible.length - Math.min(state.limit, visible.length)} left)`;
@@ -717,6 +724,29 @@ function updateStatus(visible = lastVisible) {
     (webCount ? ` · ${webCount} Web` : '') +
     ` · showing ${Math.min(state.limit, visible.length)} of ${visible.length}` +
     (state.category ? ` in ${state.category}` : '');
+}
+
+// ---------- Random pick (respects current filters) ----------
+// lastVisible already has search + category + platform + action
+// filters applied (sort order is irrelevant to a random draw), so the
+// pick is simply a random entry from it. Shown in a spotlight dialog
+// so it works even when the card is beyond the rendered batch and the
+// masonry grid stays untouched.
+let lastPickKey = null;
+function pickRandom() {
+  if (!lastVisible.length) return;
+  let pool = lastVisible;
+  if (pool.length > 1 && lastPickKey) {
+    const rest = pool.filter((r) => keyOf(r) !== lastPickKey);
+    if (rest.length) pool = rest; // never repeat the same pick twice
+  }
+  const record = pool[Math.floor(Math.random() * pool.length)];
+  lastPickKey = keyOf(record);
+  els.spotlightNote.textContent =
+    `Random pick from ${lastVisible.length} post${lastVisible.length === 1 ? '' : 's'}` +
+    ' matching your current filters. Open it and try it.';
+  els.spotlightCard.replaceChildren(renderCard(record));
+  if (!els.spotlight.open) els.spotlight.showModal();
 }
 
 // ---------- Boot ----------
@@ -745,6 +775,12 @@ els.sort.addEventListener('change', () => {
   state.sort = els.sort.value;
   state.limit = pageSize();
   render();
+});
+els.randomBtn.addEventListener('click', pickRandom);
+els.spotlightAgain.addEventListener('click', pickRandom);
+els.spotlightClose.addEventListener('click', () => els.spotlight.close());
+els.spotlight.addEventListener('click', (event) => {
+  if (event.target === els.spotlight) els.spotlight.close();
 });
 els.loadMore.addEventListener('click', () => {
   const start = state.limit;
